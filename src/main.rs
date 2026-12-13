@@ -16,6 +16,11 @@ struct Cli {
     /// Path to config file
     #[arg(short, long)]
     config: Option<String>,
+
+    /// Run as a Model Context Protocol server on stdin/stdout (for AI
+    /// assistants such as Claude) instead of opening the TUI
+    #[arg(long)]
+    mcp: bool,
 }
 
 /// Resolve which .bib file to open: the CLI argument beats the config default.
@@ -35,7 +40,18 @@ fn main() -> Result<()> {
     // Load configuration
     let config = config::loader::load_config(cli.config.as_deref())?;
 
-    let mut app = match resolve_bib_path(cli.bib_file, config.general.bib_file.as_deref()) {
+    let bib_path = resolve_bib_path(cli.bib_file, config.general.bib_file.as_deref());
+
+    if cli.mcp {
+        let Some(bib_path) = bib_path else {
+            anyhow::bail!(
+                "--mcp needs a .bib file (as an argument or general.bib_file in the config)"
+            );
+        };
+        return app::mcp::serve_stdio(bib_path, config);
+    }
+
+    let mut app = match bib_path {
         Some(bib_path) => app::App::new(bib_path, config)?,
         // No file specified — open an empty library and prompt the user for a
         // save path before they can do anything else.
@@ -70,6 +86,13 @@ mod tests {
         let cli = Cli::try_parse_from(["bibtui", "refs.bib", "--config", "c.yaml"]).unwrap();
         assert_eq!(cli.bib_file.as_deref(), Some("refs.bib"));
         assert_eq!(cli.config.as_deref(), Some("c.yaml"));
+    }
+
+    #[test]
+    fn test_cli_parses_mcp_flag() {
+        let cli = Cli::try_parse_from(["bibtui", "--mcp", "refs.bib"]).unwrap();
+        assert!(cli.mcp);
+        assert_eq!(cli.bib_file.as_deref(), Some("refs.bib"));
     }
 
     #[test]

@@ -85,6 +85,7 @@ Arguments:
 
 Options:
   -c, --config <CONFIG>  Path to config file
+      --mcp              Run as a Model Context Protocol server on stdin/stdout (for AI assistants such as Claude) instead of opening the TUI
   -h, --help             Print help
   -V, --version          Print version
 ```
@@ -95,6 +96,53 @@ If no file is given on the command line, bibtui looks for `bib_file` in the conf
 bibtui references.bib
 bibtui --config ~/dotfiles/bibtui.yaml references.bib
 ```
+
+## MCP server (Claude and other AI assistants)
+
+`bibtui --mcp <file.bib>` runs bibtui as a [Model Context Protocol](https://modelcontextprotocol.io)
+server on stdin/stdout instead of opening the TUI, so an assistant such as Claude can search,
+read, edit and save the library. Every tool goes through the same engine as the TUI: citation-key
+templates, undo, save actions, entry sorting, attachment renaming, byte-preserving writes and the
+external-change check all behave as they do interactively. The config is loaded as usual
+(`--config`, `./bibtui.yaml`, then `$XDG_CONFIG_HOME/bibtui/config.yaml`), and the `.bib` path can
+come from `general.bib_file` instead of the command line.
+
+Register it with Claude Code:
+
+```sh
+claude mcp add bibtui -- /path/to/bibtui --mcp /path/to/references.bib
+```
+
+or in any MCP client's JSON configuration:
+
+```json
+{ "mcpServers": { "bibtui": { "command": "/path/to/bibtui", "args": ["--mcp", "/path/to/references.bib"] } } }
+```
+
+| Tool | What it does |
+|------|--------------|
+| `library_info` | Path, entry counts by type, groups, unsaved changes, parse warnings |
+| `search_entries` | Fuzzy search with `field:term` syntax, optional group filter, paging |
+| `get_entry` | All fields, groups and the BibTeX text of one or more entries |
+| `list_groups` | The group tree with entry counts |
+| `format_citation` | IEEEtranN or slidefooter citations |
+| `find_duplicates` | Likely duplicates of one entry, or every duplicate cluster |
+| `check_save_actions` | Dry run of the field changes the next save will make |
+| `export` | BibTeX, CSL-JSON or RIS for chosen entries (default all) |
+| `add_entry` | Add from BibTeX text or type + fields; key from the template unless given; reports likely duplicates |
+| `update_entry` | Set/remove fields, change type, optionally regenerate the key |
+| `rename_key` | Set or regenerate a citation key; crossrefs follow |
+| `delete_entry` | Delete entries (attached files are kept) |
+| `set_groups` | Replace an entry's group memberships |
+| `import_entry` | Import from a DOI, ISBN or publisher URL, as `i` does |
+| `undo` | Undo the last unsaved change |
+| `save` | Write the file as `:w` does; `force: true` overwrites a file changed on disk (backed up to `.bib.bak`) |
+
+Edits stay in memory until `save`. While there are no unsaved changes, the server reloads the
+library whenever the file changes on disk (for example after saving in a running TUI); if both
+sides have changes, `save` refuses rather than overwrite the other copy. With the default
+`save_action_regenerate_citekeys: true`, saving regenerates citation keys, and `save` lists the
+new keys.
 
 ## Keyboard Reference
 

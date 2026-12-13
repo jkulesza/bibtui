@@ -239,7 +239,6 @@ impl App {
     }
 
     /// The clusters a scan of the current library would find.
-    #[cfg(test)]
     pub(super) fn duplicate_clusters(&self) -> Vec<DuplicateCluster> {
         crate::bib::dedup::find_duplicates(
             &self.database.entries,

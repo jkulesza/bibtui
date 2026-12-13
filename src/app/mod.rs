@@ -56,6 +56,7 @@ mod editing;
 mod groups;
 mod import;
 mod library;
+pub mod mcp;
 mod name_disambig;
 mod save;
 mod tasks;

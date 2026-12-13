@@ -385,7 +385,6 @@ fn find_group_path(node: &GroupNode, name: &str) -> Option<Vec<usize>> {
     None
 }
 
-#[cfg(test)]
 pub(super) fn find_group_node<'a>(node: &'a GroupNode, name: &str) -> Option<&'a GroupNode> {
     if node.group.name == name {
         return Some(node);

@@ -85,6 +85,21 @@ pub(super) struct SavePlan {
     overrides_external: bool,
 }
 
+impl SavePlan {
+    /// The attachment renames this save will make, as (from, to) paths.
+    pub(super) fn rename_preview(&self) -> Vec<(String, String)> {
+        self.renames
+            .iter()
+            .map(|p| {
+                (
+                    p.old_abs.display().to_string(),
+                    p.new_abs.display().to_string(),
+                )
+            })
+            .collect()
+    }
+}
+
 impl App {
     /// Synchronize all attachments, retaining successful changes and reporting
     /// failures individually. A manual bulk sync is a single undo operation.
@@ -344,16 +359,7 @@ impl App {
                 return;
             }
         };
-        let preview: Vec<_> = plan
-            .renames
-            .iter()
-            .map(|p| {
-                (
-                    p.old_abs.display().to_string(),
-                    p.new_abs.display().to_string(),
-                )
-            })
-            .collect();
+        let preview = plan.rename_preview();
         self.pending_save = Some(plan);
         if preview.is_empty() {
             if self.save() && and_quit {
@@ -417,7 +423,10 @@ impl App {
         Ok(())
     }
 
-    fn prepare_save_plan(&mut self, force: bool) -> std::result::Result<SavePlan, SaveError> {
+    pub(super) fn prepare_save_plan(
+        &mut self,
+        force: bool,
+    ) -> std::result::Result<SavePlan, SaveError> {
         let baseline = if force {
             self.save_io
                 .read(&self.bib_path)

@@ -38,6 +38,7 @@ src/
     import.rs      — DOI/URL/PDF import + background fetch handling
     completions.rs — Field/sort/path tab completion
     dedup.rs       — Duplicate review/merge, not-duplicate marks, import check
+    mcp.rs         — MCP server (`--mcp`): JSON-RPC over stdio, tools drive App methods
     tests.rs       — App test module
   bib/
     parser.rs      — Custom recursive-descent BibTeX parser (byte-perfect round-trip)

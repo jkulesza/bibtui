@@ -153,107 +153,120 @@ impl App {
         self.status_message = Some("Fetching…".to_string());
     }
 
+    /// Add an imported entry to the library: generate its citation key from
+    /// the configured template (made unique), titlecase the title, tidy the
+    /// URL and DOI, and attach a downloaded PDF. Returns the new entry's key.
+    pub(super) fn insert_imported_entry(
+        &mut self,
+        imported: crate::util::import::ImportedEntry,
+    ) -> String {
+        let entry_type = EntryType::parse(&imported.entry_type);
+
+        // Generate a citation key from the configured template.
+        let display_name = entry_type.display_name();
+        let type_name = display_name.to_lowercase();
+        let template = self.resolve_citekey_template(&type_name, display_name);
+        let temp_key = {
+            let mut gen_fields = imported.fields.clone();
+            gen_fields
+                .entry("entrytype".to_string())
+                .or_insert_with(|| display_name.to_string());
+            let key = generate_citekey(&template, &gen_fields);
+            if key.is_empty() {
+                "imported_entry".to_string()
+            } else {
+                key
+            }
+        };
+
+        let mut fields = imported.fields;
+
+        // Titlecase the title and wrap in braces to protect case in BibTeX
+        if let Some(raw_title) = fields.get("title").cloned() {
+            let titled = crate::util::titlecase::apply_titlecase(
+                &raw_title,
+                &self.config.titlecase.ignore_words,
+                &self.config.titlecase.stop_words,
+            );
+            fields.insert("title".to_string(), format!("{{{}}}", titled));
+        }
+
+        // Normalise the imported URL (strip trailing slash). A DOI is
+        // an identifier, not a URL — a trailing slash can be part of
+        // it, so only trim surrounding whitespace there.
+        if let Some(v) = fields.get("url").cloned() {
+            let cleaned = cleanup_url(&v);
+            if cleaned != v {
+                fields.insert("url".to_string(), cleaned);
+            }
+        }
+        if let Some(v) = fields.get("doi").cloned() {
+            let trimmed = v.trim();
+            if trimmed != v {
+                fields.insert("doi".to_string(), trimmed.to_string());
+            }
+        }
+
+        // Set the `file` field using a path relative to the effective file
+        // directory (JabRef fileDirectory if set, otherwise the bib parent).
+        if let Some(ref pdf_path) = imported.pdf_path {
+            let file_dir = effective_file_dir(
+                &self.bib_path,
+                self.database.jabref_meta.file_directory.as_deref(),
+            );
+            let rel = crate::util::open::make_relative(&file_dir, pdf_path);
+            fields.insert(
+                "file".to_string(),
+                serialize_file_field(&[crate::util::open::ParsedFile {
+                    description: String::new(),
+                    path: rel.to_string_lossy().into_owned(),
+                    file_type: "PDF".into(),
+                }]),
+            );
+        }
+
+        let entry = Entry {
+            entry_type,
+            citation_key: temp_key.clone(),
+            fields,
+            group_memberships: Vec::new(),
+            raw_index: usize::MAX,
+            dirty: true,
+        };
+
+        // If the key already exists, make it unique
+        let key = if self.database.entries.contains_key(&temp_key) {
+            let mut n = 2;
+            loop {
+                let k = format!("{}_{}", temp_key, n);
+                if !self.database.entries.contains_key(&k) {
+                    break k;
+                }
+                n += 1;
+            }
+        } else {
+            temp_key
+        };
+
+        let mut entry = entry;
+        entry.citation_key = key.clone();
+
+        self.database.entries.insert(key.clone(), entry);
+        self.push_undo(UndoItem::EntryAdded {
+            entry_key: key.clone(),
+        });
+        self.refresh_view();
+        self.dirty = true;
+        key
+    }
+
     /// Handle the result of a completed background import fetch.
     pub(super) fn handle_import_result(&mut self, result: crate::util::import::ImportResult) {
         match result {
             Ok(imported) => {
-                let entry_type = EntryType::parse(&imported.entry_type);
-
-                // Generate a citation key from the configured template.
-                let display_name = entry_type.display_name();
-                let type_name = display_name.to_lowercase();
-                let template = self.resolve_citekey_template(&type_name, display_name);
-                let temp_key = {
-                    let mut gen_fields = imported.fields.clone();
-                    gen_fields
-                        .entry("entrytype".to_string())
-                        .or_insert_with(|| display_name.to_string());
-                    let key = generate_citekey(&template, &gen_fields);
-                    if key.is_empty() {
-                        "imported_entry".to_string()
-                    } else {
-                        key
-                    }
-                };
-
-                let mut fields = imported.fields;
-
-                // Titlecase the title and wrap in braces to protect case in BibTeX
-                if let Some(raw_title) = fields.get("title").cloned() {
-                    let titled = crate::util::titlecase::apply_titlecase(
-                        &raw_title,
-                        &self.config.titlecase.ignore_words,
-                        &self.config.titlecase.stop_words,
-                    );
-                    fields.insert("title".to_string(), format!("{{{}}}", titled));
-                }
-
-                // Normalise the imported URL (strip trailing slash). A DOI is
-                // an identifier, not a URL — a trailing slash can be part of
-                // it, so only trim surrounding whitespace there.
-                if let Some(v) = fields.get("url").cloned() {
-                    let cleaned = cleanup_url(&v);
-                    if cleaned != v {
-                        fields.insert("url".to_string(), cleaned);
-                    }
-                }
-                if let Some(v) = fields.get("doi").cloned() {
-                    let trimmed = v.trim();
-                    if trimmed != v {
-                        fields.insert("doi".to_string(), trimmed.to_string());
-                    }
-                }
-
-                // Set the `file` field using a path relative to the effective file
-                // directory (JabRef fileDirectory if set, otherwise the bib parent).
-                if let Some(ref pdf_path) = imported.pdf_path {
-                    let file_dir = effective_file_dir(
-                        &self.bib_path,
-                        self.database.jabref_meta.file_directory.as_deref(),
-                    );
-                    let rel = crate::util::open::make_relative(&file_dir, pdf_path);
-                    fields.insert(
-                        "file".to_string(),
-                        serialize_file_field(&[crate::util::open::ParsedFile {
-                            description: String::new(),
-                            path: rel.to_string_lossy().into_owned(),
-                            file_type: "PDF".into(),
-                        }]),
-                    );
-                }
-
-                let entry = Entry {
-                    entry_type,
-                    citation_key: temp_key.clone(),
-                    fields,
-                    group_memberships: Vec::new(),
-                    raw_index: usize::MAX,
-                    dirty: true,
-                };
-
-                // If the key already exists, make it unique
-                let key = if self.database.entries.contains_key(&temp_key) {
-                    let mut n = 2;
-                    loop {
-                        let k = format!("{}_{}", temp_key, n);
-                        if !self.database.entries.contains_key(&k) {
-                            break k;
-                        }
-                        n += 1;
-                    }
-                } else {
-                    temp_key
-                };
-
-                let mut entry = entry;
-                entry.citation_key = key.clone();
-
-                self.database.entries.insert(key.clone(), entry);
-                self.push_undo(UndoItem::EntryAdded {
-                    entry_key: key.clone(),
-                });
-                self.refresh_view();
-                self.dirty = true;
+                let pdf_error = imported.pdf_error.clone();
+                let has_pdf = imported.pdf_path.is_some();
+                let key = self.insert_imported_entry(imported);
 
                 // Open detail view
                 self.detail_entry_key = Some(key.clone());
@@ -262,12 +275,12 @@ impl App {
                         Some(EntryDetailState::new(e, self.config.field_groups.clone()));
                 }
                 self.mode = InputMode::Detail;
-                self.status_message = if let Some(ref pdf_err) = imported.pdf_error {
+                self.status_message = if let Some(ref pdf_err) = pdf_error {
                     Some(format!(
                         "Imported entry (PDF download failed: {}) — press 'c' to regenerate citation key",
                         pdf_err
                     ))
-                } else if imported.pdf_path.is_some() {
+                } else if has_pdf {
                     Some(
                         "Imported entry with PDF — press 'c' to regenerate citation key"
                             .to_string(),
