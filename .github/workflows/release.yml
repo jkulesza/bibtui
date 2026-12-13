@@ -36,10 +36,9 @@ jobs:
     name: Build — ${{ matrix.platform }}
     needs: test
     runs-on: ${{ matrix.os }}
-    # macOS builds are best-effort: runner availability and SDK changes can
-    # cause transient failures.  continue-on-error prevents them from blocking
-    # the release of Linux and Windows binaries.
-    continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
+    # Every platform must build, sign and package: the release job needs all
+    # of them, so a failure on any platform publishes no release at all.
+    # (fail-fast is off so the other builds still finish and report.)
     strategy:
       fail-fast: false
       matrix:
