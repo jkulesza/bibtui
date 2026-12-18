@@ -10,9 +10,9 @@
 //! no unsaved changes, the library is reloaded whenever the file changes on
 //! disk (for example after a save in a running TUI).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use indexmap::IndexMap;
@@ -31,6 +31,9 @@ use crate::config::schema::Config;
 use crate::search::engine::SearchEngine;
 use crate::search::filter::filter_by_group;
 use crate::util::citation::format_citation_with;
+use crate::util::file_links::{self, BrokenLink};
+use crate::util::path::expand_tilde;
+use crate::util::persistence::{FileSaveIo, SaveIo};
 
 /// Protocol revisions this server can speak, newest first.
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -40,7 +43,11 @@ Edits (add_entry, update_entry, rename_key, delete_entry, set_groups, \
 import_entry, undo) change the library in memory only; call save to write \
 the .bib file. Search uses bibtui's fuzzy matcher: space-separated terms all \
 must match, and field:term restricts a term to one field (e.g. \
-`author:kulesza year:2019 transport`).";
+`author:kulesza year:2019 transport`); has:field and missing:field test \
+whether a field has a value. Use check_files to audit attachments.";
+
+/// What `check_files` can report.
+const FILE_CATEGORIES: &[&str] = &["no_file", "broken", "orphans"];
 
 /// Result of one tool call: text for the assistant, or an error message.
 type ToolResult = std::result::Result<String, String>;
@@ -168,6 +175,7 @@ impl McpServer {
             "format_citation" => self.format_citations(args),
             "find_duplicates" => self.find_duplicates(args),
             "check_save_actions" => self.check_save_actions(args),
+            "check_files" => self.check_files(args),
             "export" => self.export(args),
             "add_entry" => self.add_entry(args),
             "update_entry" => self.update_entry(args),
@@ -247,11 +255,7 @@ impl McpServer {
             .into_iter()
             .map(|(i, _)| i)
             .collect();
-        if let Some(group) = opt_str(args, "group") {
-            let node = find_group_node(&self.app.database.groups.root, &group)
-                .ok_or_else(|| format!("No group named '{group}' (see list_groups)"))?;
-            let members: std::collections::HashSet<usize> =
-                filter_by_group(&entries, node).into_iter().collect();
+        if let Some(members) = self.group_members(&entries, args)? {
             hits.retain(|i| members.contains(i));
         }
         let total = hits.len();
@@ -378,7 +382,161 @@ impl McpServer {
         pretty(&json!({ "total": violations.len(), "changes": shown }))
     }
 
+    fn check_files(&self, args: &Map<String, Value>) -> ToolResult {
+        let categories = str_list(args, "categories")?
+            .unwrap_or_else(|| vec!["no_file".into(), "broken".into()]);
+        if let Some(bad) = categories
+            .iter()
+            .find(|c| !FILE_CATEGORIES.contains(&c.as_str()))
+        {
+            return Err(format!(
+                "Unknown category '{bad}': use {}",
+                FILE_CATEGORIES.join(", ")
+            ));
+        }
+        let wants = |category: &str| categories.iter().any(|c| c == category);
+        let only_types = str_list(args, "entry_types")?;
+        let skip_types = str_list(args, "exclude_types")?.unwrap_or_default();
+        let limit = opt_usize(args, "limit").unwrap_or(25);
+        let offset = opt_usize(args, "offset").unwrap_or(0);
+        let suggest = opt_bool(args, "suggestions").unwrap_or(true);
+
+        let db = &self.app.database;
+        let file_dir = file_links::file_dir(db, &self.app.bib_path);
+        let all: Vec<&Entry> = self
+            .app
+            .sorted_keys
+            .iter()
+            .filter_map(|k| db.entries.get(k))
+            .collect();
+        let members = self.group_members(&all, args)?;
+        let checked: Vec<&Entry> = all
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| members.as_ref().is_none_or(|m| m.contains(i)))
+            .map(|(_, e)| e)
+            .filter(|e| {
+                let is_type =
+                    |t: &String| t.trim().eq_ignore_ascii_case(e.entry_type.display_name());
+                only_types
+                    .as_ref()
+                    .is_none_or(|types| types.iter().any(is_type))
+                    && !skip_types.iter().any(is_type)
+            })
+            .collect();
+
+        let mut out = Map::new();
+        out.insert("file_directory".into(), json!(absolute(&file_dir)));
+        out.insert("entries_checked".into(), json!(checked.len()));
+        if wants("no_file") {
+            let hits: Vec<&Entry> = checked
+                .iter()
+                .copied()
+                .filter(|e| file_links::has_no_file(e))
+                .collect();
+            let page = hits.iter().skip(offset).take(limit);
+            let page: Vec<Value> = page.map(|e| file_summary(e)).collect();
+            out.insert("no_file".into(), paged(hits.len(), offset, "entries", page));
+        }
+        let broken: Vec<(&Entry, Vec<BrokenLink>)> = if wants("broken") {
+            checked
+                .iter()
+                .map(|e| (*e, file_links::broken_links(e, &file_dir)))
+                .filter(|(_, links)| !links.is_empty())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let broken_page: Vec<_> = broken.iter().skip(offset).take(limit).collect();
+        // Searching the disk is only worth it if something will use it.
+        let unlinked = (wants("orphans") || (suggest && !broken_page.is_empty()))
+            .then(|| file_links::unlinked_files(db, &self.app.bib_path));
+        if wants("broken") {
+            let page: Vec<Value> = broken_page
+                .into_iter()
+                .map(|(entry, links)| {
+                    let links: Vec<Value> = links
+                        .iter()
+                        .map(|link| {
+                            let mut item = json!({
+                                "link": link.file.path,
+                                "resolved": absolute(&link.resolved),
+                                "file_type": link.file.file_type,
+                            });
+                            if let Some(unlinked) = unlinked.as_ref().filter(|_| suggest) {
+                                item["suggestions"] = json!(file_links::suggest_files(
+                                    link,
+                                    &entry.citation_key,
+                                    &unlinked.files
+                                ));
+                            }
+                            item
+                        })
+                        .collect();
+                    let mut item = file_summary(entry);
+                    item["file_field"] = json!(entry.fields.get("file"));
+                    item["broken_links"] = json!(links);
+                    item
+                })
+                .collect();
+            out.insert(
+                "broken".into(),
+                paged(broken.len(), offset, "entries", page),
+            );
+        }
+        if let Some(unlinked) = unlinked {
+            if wants("orphans") {
+                let page = unlinked.files.iter().skip(offset).take(limit);
+                let page: Vec<Value> = page.map(|f| json!(f)).collect();
+                out.insert(
+                    "orphans".into(),
+                    paged(unlinked.files.len(), offset, "files", page),
+                );
+            }
+            if !unlinked.errors.is_empty() {
+                out.insert("unreadable_directories".into(), json!(unlinked.errors));
+            }
+        }
+        pretty(&Value::Object(out))
+    }
+
     fn export(&self, args: &Map<String, Value>) -> ToolResult {
+        let text = self.export_text(args)?;
+        let path = match args.get("output_path") {
+            None | Some(Value::Null) => return Ok(text),
+            Some(Value::String(path)) => PathBuf::from(expand_tilde(path)),
+            Some(_) => return Err("`output_path` must be a string".into()),
+        };
+        // The client does not know the server's working directory.
+        if !path.is_absolute() {
+            return Err("`output_path` must be an absolute path (or start with ~)".into());
+        }
+        if self.app.is_open_bibliography(&path) {
+            return Err(format!(
+                "Export refused: {} is the open bibliography",
+                path.display()
+            ));
+        }
+        let written = if opt_bool(args, "overwrite").unwrap_or(false) {
+            FileSaveIo.persist(&path, text.as_bytes())
+        } else {
+            FileSaveIo.persist_new(&path, text.as_bytes())
+        };
+        written.map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => format!(
+                "{} already exists; pass overwrite: true to replace it",
+                path.display()
+            ),
+            _ => format!("Could not write {}: {e}", path.display()),
+        })?;
+        Ok(format!(
+            "Exported to {} ({} bytes).",
+            path.display(),
+            text.len()
+        ))
+    }
+
+    fn export_text(&self, args: &Map<String, Value>) -> ToolResult {
         let format = opt_str(args, "format").unwrap_or_else(|| "bibtex".into());
         let keys = match args.get("keys") {
             Some(_) => key_list(args)?,
@@ -690,6 +848,21 @@ impl McpServer {
 
     // ── Helpers ─────────────────────────────────────────────────────────
 
+    /// Indices of the `entries` in the group named by the `group` argument,
+    /// or `None` when it is not given.
+    fn group_members(
+        &self,
+        entries: &[&Entry],
+        args: &Map<String, Value>,
+    ) -> std::result::Result<Option<HashSet<usize>>, String> {
+        let Some(group) = opt_str(args, "group") else {
+            return Ok(None);
+        };
+        let node = find_group_node(&self.app.database.groups.root, &group)
+            .ok_or_else(|| format!("No group named '{group}' (see list_groups)"))?;
+        Ok(Some(filter_by_group(entries, node).into_iter().collect()))
+    }
+
     fn entry(&self, key: &str) -> std::result::Result<&Entry, String> {
         self.app
             .database
@@ -819,6 +992,29 @@ fn summary(entry: &Entry) -> Value {
     })
 }
 
+/// The parts of an entry shown in an attachment report.
+fn file_summary(entry: &Entry) -> Value {
+    json!({
+        "key": entry.citation_key,
+        "type": entry.entry_type.display_name(),
+        "title": entry.fields.get("title"),
+        "year": entry.fields.get("year"),
+    })
+}
+
+/// One page of results, as `name`, with the counts needed to fetch the rest.
+fn paged(total: usize, offset: usize, name: &str, page: Vec<Value>) -> Value {
+    json!({ "total": total, "returned": page.len(), "offset": offset, name: page })
+}
+
+/// `path` made absolute for display, without requiring that it exists.
+fn absolute(path: &Path) -> String {
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string()
+}
+
 fn collect_names(node: &GroupNode, out: &mut Vec<String>) {
     for child in &node.children {
         out.push(child.group.name.clone());
@@ -884,6 +1080,24 @@ fn opt_usize(args: &Map<String, Value>, name: &str) -> Option<usize> {
     args.get(name).and_then(Value::as_u64).map(|n| n as usize)
 }
 
+/// An optional list of strings.
+fn str_list(
+    args: &Map<String, Value>,
+    name: &str,
+) -> std::result::Result<Option<Vec<String>>, String> {
+    let invalid = || format!("`{name}` must be a list of strings");
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_str().map(String::from))
+            .collect::<Option<Vec<_>>>()
+            .map(Some)
+            .ok_or_else(invalid),
+        Some(_) => Err(invalid()),
+    }
+}
+
 /// `keys` (a list) or `key` (one key).
 fn key_list(args: &Map<String, Value>) -> std::result::Result<Vec<String>, String> {
     match (args.get("keys"), args.get("key")) {
@@ -933,7 +1147,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "search_entries",
-            "description": "Fuzzy-search entries, best matches first. Space-separated terms must all match; `field:term` restricts a term to a field (author:, title:, year:, journal:, keywords:, ...). An empty query lists entries in library sort order. Returns key, type, author, title, year, venue.",
+            "description": "Fuzzy-search entries, best matches first. Space-separated terms must all match; `field:term` restricts a term to a field (author:, title:, year:, journal:, keywords:, ...). `has:field` keeps entries where the field has a value and `missing:field` (or `-has:field`) those where it does not, exactly rather than fuzzily, e.g. `has:doi missing:file`. An empty query lists entries in library sort order. Returns key, type, author, title, year, venue.",
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Search query, e.g. `author:smith neutron 2019`" },
                 "group": { "type": "string", "description": "Only entries in this group" },
@@ -978,13 +1192,29 @@ fn tool_definitions() -> Vec<Value> {
             "annotations": read_only,
         }),
         json!({
+            "name": "check_files",
+            "description": "Audit attachments. `no_file`: entries whose `file` field is absent or empty. `broken`: entries with a link to a file that does not exist, with each raw link, the absolute path it resolves to, its type, and similarly named files that no entry links to (fix with update_entry). `orphans`: files on disk that no entry links to, as paths relative to file_directory; with a JabRef fileDirectory it is searched recursively, otherwise only the directories links point into. Includes unsaved changes.",
+            "inputSchema": { "type": "object", "properties": {
+                "categories": { "type": "array", "items": { "type": "string", "enum": FILE_CATEGORIES }, "description": "What to report (default no_file and broken)" },
+                "entry_types": { "type": "array", "items": { "type": "string" }, "description": "Only check entries of these types" },
+                "exclude_types": { "type": "array", "items": { "type": "string" }, "description": "Skip entries of these types, e.g. Misc" },
+                "group": { "type": "string", "description": "Only check entries in this group" },
+                "suggestions": { "type": "boolean", "description": "Suggest files for broken links (default true)" },
+                "limit": { "type": "integer", "minimum": 1, "description": "Maximum results per category (default 25)" },
+                "offset": { "type": "integer", "minimum": 0, "description": "Skip this many results in each category (paging)" },
+            } },
+            "annotations": read_only,
+        }),
+        json!({
             "name": "export",
-            "description": "Export entries (default: all) as BibTeX, CSL-JSON or RIS text.",
+            "description": "Export entries (default: all) as BibTeX, CSL-JSON or RIS text. CSL-JSON and RIS leave out some fields, such as `file`. With `output_path`, writes the text to that file instead of returning it, which suits large exports.",
             "inputSchema": { "type": "object", "properties": {
                 "format": { "type": "string", "enum": ["bibtex", "csl-json", "ris"] },
                 "keys": keys,
+                "output_path": { "type": "string", "description": "Absolute path (or ~/...) of a file to write; never the open .bib file" },
+                "overwrite": { "type": "boolean", "description": "Replace `output_path` if it exists (default false)" },
             } },
-            "annotations": read_only,
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
         }),
         json!({
             "name": "add_entry",

@@ -25,6 +25,7 @@ impl SearchEngine {
     /// along with their scores, sorted by score descending.
     ///
     /// Supports field-specific syntax: "author:Kulesza" searches only the author field.
+    /// "has:file" and "missing:file" (or "-has:file") test whether a field has a value.
     pub fn search(&mut self, entries: &[&Entry], query: &str) -> Vec<(usize, u32)> {
         if query.is_empty() {
             return entries.iter().enumerate().map(|(i, _)| (i, 0)).collect();
@@ -126,12 +127,28 @@ impl CompiledQuery {
                 return None;
             }
             let haystack = value(term.field.as_deref());
+            if let Some(wanted) = term.presence {
+                if field_is_present(&term.text, haystack) != wanted {
+                    return None;
+                }
+                continue;
+            }
             if haystack.is_empty() {
                 return None;
             }
             total = total.saturating_add(pattern.score(Utf32Str::new(haystack, buf), matcher)?);
         }
         Some(total)
+    }
+}
+
+/// Whether a field with this value counts as present for `has:`/`missing:`:
+/// it is not blank, and a `file` field names at least one path.
+fn field_is_present(name: &str, value: &str) -> bool {
+    if name == "file" {
+        !crate::util::open::parse_file_field(value).is_empty()
+    } else {
+        !value.trim().is_empty()
     }
 }
 
@@ -153,7 +170,7 @@ pub fn highlight_terms(query: &str) -> Vec<HighlightTerm> {
     let mut phrase: Vec<String> = Vec::new();
     let mut qualified: Vec<HighlightTerm> = Vec::new();
     for term in parse_query(query) {
-        if term.text.is_empty() {
+        if term.text.is_empty() || term.presence.is_some() {
             continue;
         }
         match term.field {
@@ -180,6 +197,18 @@ struct QueryTerm {
     field: Option<String>,
     text: String,
     quoted: bool,
+    /// Set for `has:name` (true) and `missing:name` (false): the term tests
+    /// only whether `field` has a value. `field` and `text` are both the name.
+    presence: Option<bool>,
+}
+
+/// Whether a qualifier tests field presence, and for which outcome.
+fn presence_qualifier(qualifier: &str) -> Option<bool> {
+    match qualifier.to_lowercase().as_str() {
+        "has" | "-missing" => Some(true),
+        "missing" | "-has" => Some(false),
+        _ => None,
+    }
 }
 
 /// Whitespace separates AND terms; double quotes retain a contiguous phrase.
@@ -218,6 +247,15 @@ fn parse_query(query: &str) -> Vec<QueryTerm> {
         .into_iter()
         .map(|(text, quoted)| {
             if let Some((field, value)) = text.split_once(':') {
+                if let Some(wanted) = presence_qualifier(field) {
+                    let name = value.to_lowercase();
+                    return QueryTerm {
+                        field: Some(name.clone()),
+                        text: name,
+                        quoted,
+                        presence: Some(wanted),
+                    };
+                }
                 if !field.is_empty()
                     && !value.starts_with("//")
                     && field.chars().all(|c| c.is_alphanumeric() || c == '_')
@@ -226,6 +264,7 @@ fn parse_query(query: &str) -> Vec<QueryTerm> {
                         field: Some(field.to_lowercase()),
                         text: value.into(),
                         quoted,
+                        presence: None,
                     };
                 }
             }
@@ -233,6 +272,7 @@ fn parse_query(query: &str) -> Vec<QueryTerm> {
                 field: None,
                 text,
                 quoted,
+                presence: None,
             }
         })
         .collect()
@@ -332,7 +372,8 @@ mod tests {
             vec![QueryTerm {
                 field: None,
                 text: "smith".into(),
-                quoted: false
+                quoted: false,
+                presence: None,
             }]
         );
     }
@@ -344,7 +385,8 @@ mod tests {
             vec![QueryTerm {
                 field: Some("author".into()),
                 text: "smith".into(),
-                quoted: false
+                quoted: false,
+                presence: None,
             }]
         );
     }
@@ -357,7 +399,8 @@ mod tests {
             vec![QueryTerm {
                 field: None,
                 text: ":smith".into(),
-                quoted: false
+                quoted: false,
+                presence: None,
             }]
         );
     }
@@ -402,6 +445,44 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].0, 0);
     }
+
+    #[test]
+    fn presence_terms_test_whether_a_field_has_a_value() {
+        let a = make_entry("A", &[("file", ":a.pdf:PDF"), ("doi", "10.1/x")]);
+        let b = make_entry("B", &[("file", " "), ("title", "has file")]);
+        let c = make_entry("C", &[("file", "desc::PDF"), ("doi", "10.1/y")]);
+        let entries = [&a, &b, &c];
+        let mut engine = SearchEngine::new();
+        for (query, expected) in [
+            ("has:file", vec![0]),
+            ("HAS:File", vec![0]),
+            ("-missing:file", vec![0]),
+            ("missing:file", vec![1, 2]),
+            ("-has:file", vec![1, 2]),
+            ("has:doi", vec![0, 2]),
+            ("has:doi missing:file", vec![2]),
+            ("missing:file title:has", vec![1]),
+            ("missing:nosuchfield", vec![0, 1, 2]),
+            ("missing:key", vec![]),
+        ] {
+            let found: Vec<usize> = engine.search(&entries, query).iter().map(|r| r.0).collect();
+            assert_eq!(found, expected, "{query}");
+            // The background index must agree with the direct search.
+            let compiled = CompiledQuery::new(query);
+            let mut buf = Vec::new();
+            let indexed: Vec<usize> = (0..entries.len())
+                .filter(|&i| {
+                    let document = SearchDocument::new(entries[i]);
+                    compiled
+                        .score(&document, &mut engine.matcher, &mut buf)
+                        .is_some()
+                })
+                .collect();
+            assert_eq!(indexed, expected, "indexed {query}");
+        }
+        assert!(highlight_terms("has:file -has:doi").is_empty());
+    }
+
     #[test]
     fn multi_term_queries_and_quoted_phrases() {
         let a = make_entry(
@@ -444,7 +525,9 @@ mod tests {
             );
         }
         for query in [
-            "missing:smith",
+            "nosuchfield:smith",
+            "has:",
+            "missing:",
             "author:",
             "author:smith year:1990",
             "\"fast methods\"",

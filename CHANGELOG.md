@@ -1,7 +1,10 @@
 # Changelog
 
-### Unreleased
+### 0.72.0
 
+- **MCP `check_files` tool** (#67): audits attachments. It lists entries with no file and entries with broken links (raw link, resolved path, type, and up to three similarly named files that no entry links to), and, on request, orphans: files no entry links to. Results can be limited by entry type or group and are paged.
+- **`has:` and `missing:` search terms** (#67): `has:doi` finds entries where the field has a value, and `missing:file` (or `-has:file`) those where it does not, in the TUI and in MCP `search_entries`. A custom field named `has` or `missing` can no longer be searched by qualifier.
+- **MCP `export` can write to a file** (#67): `output_path` writes the export instead of returning it. An existing file is replaced only with `overwrite: true`, and the open `.bib` file is never a valid destination. Because of this, `export` is no longer marked read-only, so a client may ask before running it.
 - **Command-line file link reports** (#65): `--missing-file-link` prints the sorted citation keys of entries with no attached file, and `--broken-file-link` those with an attached file that does not exist, one per line, without opening the TUI. An entry with several attachments is broken if any of them does not exist. Paths are resolved as in the TUI (JabRef's `fileDirectory` if set, otherwise the `.bib` file's directory), and warnings go to stderr so the output can be piped.
 
 ### 0.71.1

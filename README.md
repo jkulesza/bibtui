@@ -135,13 +135,14 @@ or in any MCP client's JSON configuration:
 | Tool | What it does |
 |------|--------------|
 | `library_info` | Path, entry counts by type, groups, unsaved changes, parse warnings |
-| `search_entries` | Fuzzy search with `field:term` syntax, optional group filter, paging |
+| `search_entries` | Fuzzy search with `field:term` syntax, `has:field`/`missing:field`, optional group filter, paging |
 | `get_entry` | All fields, groups and the BibTeX text of one or more entries |
 | `list_groups` | The group tree with entry counts |
 | `format_citation` | IEEEtranN or slidefooter citations |
 | `find_duplicates` | Likely duplicates of one entry, or every duplicate cluster |
 | `check_save_actions` | Dry run of the field changes the next save will make |
-| `export` | BibTeX, CSL-JSON or RIS for chosen entries (default all) |
+| `check_files` | Entries with no file, broken links (with suggested files) and, on request, files no entry links to; filter by type or group, paging |
+| `export` | BibTeX, CSL-JSON or RIS for chosen entries (default all), returned or written to `output_path` |
 | `add_entry` | Add from BibTeX text or type + fields; key from the template unless given; reports likely duplicates |
 | `update_entry` | Set/remove fields, change type, optionally regenerate the key |
 | `rename_key` | Set or regenerate a citation key; crossrefs follow |
@@ -156,6 +157,12 @@ library whenever the file changes on disk (for example after saving in a running
 sides have changes, `save` refuses rather than overwrite the other copy. With the default
 `save_action_regenerate_citekeys: true`, saving regenerates citation keys, and `save` lists the
 new keys.
+
+`check_files` resolves links as the TUI does. It looks for unlinked files (orphans, and the
+suggestions for broken links) recursively in JabRef's `fileDirectory`; if that is not set, only in
+the directories that links point into, so a `.bib` file in a home directory does not cause all of
+it to be searched. `export` with `output_path` needs an absolute path, refuses the open `.bib` file,
+and replaces an existing file only with `overwrite: true`.
 
 ## Keyboard Reference
 
@@ -210,6 +217,8 @@ Search syntax:
   `author:smith year:2020`
 - `"double quotes"` match a contiguous phrase: `title:"neural methods"` (an unclosed
   quote takes the rest of the input, so typing works incrementally)
+- `has:field` — entries where the field has a value; `missing:field` or `-has:field` —
+  entries where it does not, e.g. `has:doi missing:file` (exact, not fuzzy)
 - Unknown qualifiers search custom fields; `key`/`citekey`/`citation_key` and
   `type`/`entrytype` are aliases; URLs and DOIs containing colons are literal text
 

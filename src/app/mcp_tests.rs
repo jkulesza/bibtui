@@ -232,6 +232,168 @@ fn test_format_citation_and_export() {
     assert_eq!(bib.matches('@').count(), 3);
 }
 
+/// A library in its own directory with `fileDirectory` PDF, and its server.
+fn file_server() -> (McpServer, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("PDF")).unwrap();
+    for name in ["ok.pdf", "PhD-Thesis_2011_Kempf.pdf"] {
+        std::fs::write(dir.path().join("PDF").join(name), b"x").unwrap();
+    }
+    let bib = dir.path().join("refs.bib");
+    std::fs::write(
+        &bib,
+        r#"@Article{Good, title = {Fine}, file = {:ok.pdf:PDF}, groups = {Physics}}
+
+@PhdThesis{Kempf, title = {Thesis}, year = {2011}, file = {:ok.pdf:PDF;:PhD-Thesis_Kempf.pdf:PDF}}
+
+@Misc{Site, title = {A Website}, groups = {Physics}}
+
+@Book{Bare, title = {A Book}, file = {}}
+
+@Comment{jabref-meta: fileDirectory:PDF;}
+
+@Comment{jabref-meta: grouping:
+0 AllEntriesGroup:;
+1 StaticGroup:Physics\;0\;1\;\;\;\;;
+}
+"#,
+    )
+    .unwrap();
+    let mut config = default_config();
+    config.duplicates.check_on_load = false;
+    (McpServer::new(bib, config).unwrap(), dir)
+}
+
+fn keys_in(category: &Value) -> Vec<String> {
+    let mut keys: Vec<String> = category["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["key"].as_str().unwrap().to_string())
+        .collect();
+    keys.sort();
+    keys
+}
+
+#[test]
+fn test_check_files_reports_missing_and_broken_with_suggestions() {
+    let (mut s, dir) = file_server();
+    let r = ok_json(&mut s, "check_files", json!({}));
+    assert_eq!(r["entries_checked"], 4);
+    assert_eq!(keys_in(&r["no_file"]), ["Bare", "Site"]);
+    assert_eq!(r["broken"]["total"], 1);
+    assert!(r.get("orphans").is_none());
+    let e = &r["broken"]["entries"][0];
+    assert_eq!(
+        (&e["key"], &e["type"], &e["title"], &e["year"]),
+        (
+            &json!("Kempf"),
+            &json!("PhdThesis"),
+            &json!("Thesis"),
+            &json!("2011")
+        )
+    );
+    let resolved = dir.path().join("PDF").join("PhD-Thesis_Kempf.pdf");
+    assert_eq!(
+        e["broken_links"],
+        json!([{
+            "link": "PhD-Thesis_Kempf.pdf",
+            "resolved": resolved.display().to_string(),
+            "file_type": "PDF",
+            "suggestions": ["PhD-Thesis_2011_Kempf.pdf"],
+        }])
+    );
+
+    // Fixing the link with update_entry clears the report before saving.
+    ok(
+        &mut s,
+        "update_entry",
+        json!({"key": "Kempf", "set": {"file": ":PhD-Thesis_2011_Kempf.pdf:PDF"}}),
+    );
+    let r = ok_json(
+        &mut s,
+        "check_files",
+        json!({"categories": ["broken", "orphans"]}),
+    );
+    assert_eq!(r["broken"]["total"], 0);
+    assert_eq!(r["orphans"]["total"], 0);
+    assert!(r.get("no_file").is_none());
+}
+
+#[test]
+fn test_check_files_filters_paging_and_orphans() {
+    let (mut s, _dir) = file_server();
+    let r = ok_json(&mut s, "check_files", json!({"exclude_types": ["misc"]}));
+    assert_eq!(keys_in(&r["no_file"]), ["Bare"]);
+    let r = ok_json(&mut s, "check_files", json!({"entry_types": ["Misc"]}));
+    assert_eq!(r["entries_checked"], 1);
+    assert_eq!(keys_in(&r["no_file"]), ["Site"]);
+    let r = ok_json(&mut s, "check_files", json!({"group": "Physics"}));
+    assert_eq!(r["entries_checked"], 2);
+    assert_eq!(keys_in(&r["no_file"]), ["Site"]);
+    assert_eq!(r["broken"]["total"], 0);
+    let r = ok_json(&mut s, "check_files", json!({"limit": 1, "offset": 1}));
+    assert_eq!(r["no_file"]["total"], 2);
+    assert_eq!(r["no_file"]["returned"], 1);
+    assert_eq!(r["broken"]["returned"], 0);
+    // A file linked from an entry outside the filter is not an orphan.
+    let r = ok_json(
+        &mut s,
+        "check_files",
+        json!({"categories": ["orphans"], "entry_types": ["Book"]}),
+    );
+    assert_eq!(r["orphans"]["files"], json!(["PhD-Thesis_2011_Kempf.pdf"]));
+
+    for args in [
+        json!({"categories": ["nope"]}),
+        json!({"categories": "broken"}),
+        json!({"entry_types": [1]}),
+        json!({"group": "Nope"}),
+    ] {
+        assert!(call(&mut s, "check_files", args.clone()).1, "{args}");
+    }
+}
+
+#[test]
+fn test_search_by_field_presence() {
+    let (mut s, _dir) = file_server();
+    let r = ok_json(&mut s, "search_entries", json!({"query": "missing:file"}));
+    assert_eq!(keys_in(&r), ["Bare", "Site"]);
+    let r = ok_json(&mut s, "search_entries", json!({"query": "has:file"}));
+    assert_eq!(keys_in(&r), ["Good", "Kempf"]);
+}
+
+#[test]
+fn test_export_to_file() {
+    let (mut s, dir) = file_server();
+    let out = dir.path().join("out.bib");
+    let path = out.display().to_string();
+    let text = ok(&mut s, "export", json!({}));
+    let message = ok(&mut s, "export", json!({"output_path": path}));
+    assert!(!message.contains("@Article"), "{message}");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), text);
+
+    // An existing file is replaced only on request.
+    let args = json!({"output_path": path, "keys": ["Good"]});
+    let (message, is_error) = call(&mut s, "export", args);
+    assert!(is_error && message.contains("overwrite"), "{message}");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), text);
+    ok(
+        &mut s,
+        "export",
+        json!({"output_path": path, "keys": ["Good"], "overwrite": true}),
+    );
+    assert!(std::fs::read_to_string(&out).unwrap().len() < text.len());
+
+    // Never the open library, and never a path relative to who knows what.
+    let bib = dir.path().join("refs.bib");
+    let before = std::fs::read(&bib).unwrap();
+    let args = json!({"output_path": bib.display().to_string(), "overwrite": true});
+    assert!(call(&mut s, "export", args).1);
+    assert_eq!(std::fs::read(&bib).unwrap(), before);
+    assert!(call(&mut s, "export", json!({"output_path": "rel.bib"})).1);
+}
+
 // ── Editing and saving ──────────────────────────────────────────────────
 
 #[test]
