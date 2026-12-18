@@ -915,3 +915,32 @@ fn confirm_and_move_down_and_up_reopen_neighbouring_field() {
     assert_eq!(app.mode, InputMode::Editing);
     assert_eq!(editor(&app).field_name, "title");
 }
+
+/// Issue #66: renaming a linked file by hand, before the file itself is
+/// renamed, stored `../../…/name` because the new name was not found.
+#[test]
+fn edit_file_path_to_a_missing_file_keeps_the_typed_path() {
+    let (mut app, _d) = make_app();
+    app.database.jabref_meta.file_directory = Some("./references".into());
+    open_detail(&mut app);
+    select_file(&mut app, 0);
+    app.handle_action(Action::EditField);
+    assert_eq!(
+        app.field_editor_state.as_ref().unwrap().value,
+        "PDF/one.pdf"
+    );
+    set_editor_value(&mut app, "PDF/2014_one.pdf");
+    app.handle_action(Action::ConfirmEdit);
+    assert_eq!(
+        entry_field(&app, "file").as_deref(),
+        Some(":PDF/2014_one.pdf:PDF;:PDF/two.pdf:PDF")
+    );
+
+    app.handle_action(Action::AddFileAttachment);
+    set_editor_value(&mut app, "later.pdf");
+    app.handle_action(Action::ConfirmEdit);
+    assert_eq!(
+        entry_field(&app, "file").as_deref(),
+        Some(":PDF/2014_one.pdf:PDF;:PDF/two.pdf:PDF;:later.pdf:PDF")
+    );
+}

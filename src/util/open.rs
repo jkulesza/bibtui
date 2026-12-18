@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Result};
 
@@ -172,16 +172,12 @@ pub fn effective_file_dir(bib_path: &Path, file_directory: Option<&str>) -> Path
 
 /// Compute a relative path from `base_dir` to `target`.
 ///
-/// Both paths are canonicalized first so symlinks and `..` components are
-/// resolved.  Falls back to the absolute `target` path if canonicalization
-/// fails (e.g. when the file does not yet exist on disk).
+/// Both paths are made absolute first (against the working directory), with
+/// symlinks and `..` components resolved. Neither needs to exist: the part
+/// that does is resolved, and the rest is kept.
 pub fn make_relative(base_dir: &Path, target: &Path) -> PathBuf {
-    let base = base_dir
-        .canonicalize()
-        .unwrap_or_else(|_| base_dir.to_path_buf());
-    let tgt = target
-        .canonicalize()
-        .unwrap_or_else(|_| target.to_path_buf());
+    let base = canonicalize_existing(base_dir);
+    let tgt = canonicalize_existing(target);
 
     let base_parts: Vec<_> = base.components().collect();
     let tgt_parts: Vec<_> = tgt.components().collect();
@@ -206,6 +202,53 @@ pub fn make_relative(base_dir: &Path, target: &Path) -> PathBuf {
         tgt.file_name().map(PathBuf::from).unwrap_or(tgt)
     } else {
         rel
+    }
+}
+
+/// `path` as an absolute path whose longest existing part is canonical. An
+/// empty path is the working directory.
+fn canonicalize_existing(path: &Path) -> PathBuf {
+    let path = if path.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        path
+    };
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let Some(parent) = absolute.parent() else {
+        return absolute;
+    };
+    let mut resolved = canonicalize_existing(parent);
+    match absolute.components().next_back() {
+        Some(Component::ParentDir) => {
+            resolved.pop();
+        }
+        Some(name) => resolved.push(name),
+        None => {}
+    }
+    resolved
+}
+
+/// The path to store in a `file` field for a path the user typed. Links are
+/// relative to `file_dir`, so:
+///
+/// - an absolute (or `~`) path is made relative to `file_dir`;
+/// - a relative path is already in link form and is kept as typed, whether or
+///   not the file exists yet;
+/// - except that a relative path naming a file only in the working directory,
+///   which is where Tab completes paths, is made relative to `file_dir`. With
+///   `prefer_cwd`, the working directory also wins when both files exist.
+pub fn link_path_from_input(input: &str, file_dir: &Path, prefer_cwd: bool) -> String {
+    let path = PathBuf::from(crate::util::path::expand_tilde(input));
+    let names_cwd_file = || path.exists() && (prefer_cwd || !file_dir.join(&path).exists());
+    if path.is_absolute() || names_cwd_file() {
+        make_relative(file_dir, &path)
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        input.to_string()
     }
 }
 
@@ -749,8 +792,8 @@ mod tests {
     }
 
     // ── make_relative ─────────────────────────────────────────────────────────
-    // canonicalize falls back to to_path_buf() for non-existent paths, so
-    // these tests exercise the component-based logic directly.
+    // These paths do not exist, so the tests exercise the component-based
+    // logic directly.
 
     #[test]
     fn test_make_relative_sibling() {
@@ -793,12 +836,81 @@ mod tests {
 
     #[test]
     fn test_make_relative_no_common_prefix() {
-        // /home/alice/bib → up 3 (bib, alice, home) → down into /data/pdfs/foo.pdf
+        // Not under /home, which is a symlink on macOS.
+        // /no_such/alice/bib → up 3 (bib, alice, no_such) → down into /no_data/pdfs/foo.pdf
         let rel = make_relative(
-            Path::new("/home/alice/bib"),
-            Path::new("/data/pdfs/foo.pdf"),
+            Path::new("/no_such/alice/bib"),
+            Path::new("/no_data/pdfs/foo.pdf"),
         );
-        assert_eq!(rel, PathBuf::from("../../../data/pdfs/foo.pdf"));
+        assert_eq!(rel, PathBuf::from("../../../no_data/pdfs/foo.pdf"));
+    }
+
+    /// A missing file under a symlinked directory (as /var is on macOS) must
+    /// not look as if it were in a different tree from the directory.
+    #[cfg(unix)]
+    #[test]
+    fn test_make_relative_missing_file_in_symlinked_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            make_relative(&link, &link.join("gone/../sub/new.pdf")),
+            PathBuf::from("sub/new.pdf")
+        );
+    }
+
+    #[test]
+    fn test_make_relative_resolves_relative_paths_against_one_directory() {
+        // As for `bibtui refs.bib`, whose directory is the empty path.
+        let cwd = std::env::current_dir().unwrap();
+        assert_eq!(
+            make_relative(Path::new(""), &cwd.join("no/such.pdf")),
+            Path::new("no").join("such.pdf")
+        );
+        assert_eq!(
+            make_relative(Path::new("./no_such_dir"), Path::new("no_such_dir/a.pdf")),
+            PathBuf::from("a.pdf")
+        );
+    }
+
+    #[test]
+    fn test_link_path_from_input_keeps_relative_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        for prefer_cwd in [false, true] {
+            for input in [
+                "gone.pdf",
+                "sub/gone.pdf",
+                "../gone.pdf",
+                "https://x.org/a.pdf",
+            ] {
+                assert_eq!(link_path_from_input(input, dir.path(), prefer_cwd), input);
+            }
+            let absolute = dir.path().join("sub").join("gone.pdf");
+            assert_eq!(
+                Path::new(&link_path_from_input(
+                    &absolute.to_string_lossy(),
+                    dir.path(),
+                    prefer_cwd
+                )),
+                Path::new("sub").join("gone.pdf")
+            );
+        }
+    }
+
+    #[test]
+    fn test_link_path_from_input_working_directory_file() {
+        // Tests run in the package root, where Cargo.toml exists.
+        let dir = tempfile::tempdir_in("target").unwrap();
+        let up = Path::new("..").join("..").join("Cargo.toml");
+        let link =
+            |prefer_cwd| PathBuf::from(link_path_from_input("Cargo.toml", dir.path(), prefer_cwd));
+        assert_eq!(link(false), up);
+        // Once the file directory has one too, only `prefer_cwd` differs.
+        std::fs::write(dir.path().join("Cargo.toml"), "x").unwrap();
+        assert_eq!(link(false), PathBuf::from("Cargo.toml"));
+        assert_eq!(link(true), up);
     }
 
     // ── split_semicolons edge cases ─────────────────────────────────────────

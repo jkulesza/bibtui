@@ -337,22 +337,19 @@ impl App {
         self.field_editor_state = None;
         self.mode = InputMode::Detail;
         if !path_str.is_empty() {
-            let abs_path = PathBuf::from(expand_tilde(&path_str));
-            let file_type = abs_path
+            let typed_path = PathBuf::from(expand_tilde(&path_str));
+            let file_type = typed_path
                 .extension()
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_uppercase())
                 .unwrap_or_default();
             // Store a path relative to the JabRef fileDirectory (same convention
-            // used by the import pipeline).  Falls back to absolute if the file
-            // is outside that directory or canonicalization fails.
+            // used by the import pipeline).
             let file_dir = effective_file_dir(
                 &self.bib_path,
                 self.database.jabref_meta.file_directory.as_deref(),
             );
-            let stored_path = crate::util::open::make_relative(&file_dir, &abs_path)
-                .to_string_lossy()
-                .into_owned();
+            let stored_path = crate::util::open::link_path_from_input(&path_str, &file_dir, true);
             let current = self
                 .database
                 .entries
@@ -396,14 +393,14 @@ impl App {
         self.field_editor_state = None;
         self.mode = InputMode::Detail;
         if !path_str.is_empty() {
-            let abs_path = PathBuf::from(expand_tilde(&path_str));
+            let typed_path = PathBuf::from(expand_tilde(&path_str));
             let file_dir = effective_file_dir(
                 &self.bib_path,
                 self.database.jabref_meta.file_directory.as_deref(),
             );
-            let stored_path = crate::util::open::make_relative(&file_dir, &abs_path)
-                .to_string_lossy()
-                .into_owned();
+            // The editor opens on the stored link, which is relative to the
+            // file directory, so that is how an edited path is read.
+            let stored_path = crate::util::open::link_path_from_input(&path_str, &file_dir, false);
             let current = self
                 .database
                 .entries
@@ -412,7 +409,7 @@ impl App {
                 .unwrap_or_default();
             let mut files = parse_file_field(&current);
             if let Some(f) = files.get_mut(file_idx) {
-                let ext = abs_path
+                let ext = typed_path
                     .extension()
                     .and_then(|e| e.to_str())
                     .map(|e| e.to_uppercase())

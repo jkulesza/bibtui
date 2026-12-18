@@ -1,5 +1,9 @@
 # Changelog
 
+### 0.72.1
+
+- **Fix: editing a file path no longer inserts `../`** (#66): changing an attachment's path by hand to a file that did not exist yet, or adding one, stored the name behind a run of `../` (for example `../../../../../../PhD-Thesis_2014_Roberts.pdf`), because the typed path was not read as relative to the file directory. A relative path is now kept as typed, unless it names a file found only in the working directory, where `Tab` completes paths. Absolute paths are still made relative, now also when the file or the file directory does not exist, or the `.bib` was opened by bare name.
+
 ### 0.72.0
 
 - **MCP `check_files` tool** (#67): audits attachments. It lists entries with no file and entries with broken links (raw link, resolved path, type, and up to three similarly named files that no entry links to), and, on request, orphans: files no entry links to. Results can be limited by entry type or group and are paged.
