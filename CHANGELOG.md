@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+- **Command-line file link reports** (#65): `--missing-file-link` prints the sorted citation keys of entries with no attached file, and `--broken-file-link` those with an attached file that does not exist, one per line, without opening the TUI. An entry with several attachments is broken if any of them does not exist. Paths are resolved as in the TUI (JabRef's `fileDirectory` if set, otherwise the `.bib` file's directory), and warnings go to stderr so the output can be piped.
+
 ### 0.71.1
 
 - **Releases are all-or-nothing**: the macOS build jobs in the release workflow were marked `continue-on-error`, so when notarization failed (as it did for 0.71.0, after Apple's developer agreement expired) the run still reported success and published a release without macOS binaries. Every platform's build, signing, notarization and packaging must now succeed before the release job runs; if any fails, no release is published, and the other builds still finish so all failures are reported in one run.

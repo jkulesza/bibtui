@@ -1,8 +1,11 @@
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 
+use bibtui::bib::parser::{build_database, parse_bib_file};
+use bibtui::util::file_links::{broken_file_links, missing_file_links};
 use bibtui::util::path::expand_tilde;
 use bibtui::{app, config, tui};
 
@@ -21,6 +24,15 @@ struct Cli {
     /// assistants such as Claude) instead of opening the TUI
     #[arg(long)]
     mcp: bool,
+
+    /// Print the sorted citation keys of entries with no attached file, then exit
+    #[arg(long, conflicts_with_all = ["mcp", "broken_file_link"])]
+    missing_file_link: bool,
+
+    /// Print the sorted citation keys of entries with an attached file that
+    /// does not exist, then exit
+    #[arg(long, conflicts_with = "mcp")]
+    broken_file_link: bool,
 }
 
 /// Resolve which .bib file to open: the CLI argument beats the config default.
@@ -34,6 +46,42 @@ fn resolve_bib_path(cli_arg: Option<String>, config_default: Option<&str>) -> Op
         .map(|p| PathBuf::from(expand_tilde(&p)))
 }
 
+/// Print the citation keys selected by `--missing-file-link` or
+/// `--broken-file-link`, one per line. Load problems go to stderr so stdout
+/// holds only keys.
+fn report_file_links(bib_path: &Path, broken: bool) -> Result<()> {
+    let content = std::fs::read_to_string(bib_path)
+        .with_context(|| format!("Failed to read {}", bib_path.display()))?;
+    let raw = parse_bib_file(&content)
+        .with_context(|| format!("Failed to parse {}", bib_path.display()))?;
+    let db = build_database(raw);
+    for w in &db.raw_file.warnings {
+        eprintln!("bibtui: line {}: {}", w.line, w.message);
+    }
+    if !db.duplicate_keys.is_empty() {
+        eprintln!(
+            "bibtui: duplicate citation key(s): {} (later copies are listed with a _dupN suffix)",
+            db.duplicate_keys.join(", ")
+        );
+    }
+
+    let keys = if broken {
+        broken_file_links(&db, bib_path)
+    } else {
+        missing_file_links(&db)
+    };
+    let output: String = keys.iter().map(|k| format!("{k}\n")).collect();
+    let mut stdout = std::io::stdout().lock();
+    match stdout
+        .write_all(output.as_bytes())
+        .and_then(|()| stdout.flush())
+    {
+        // The reader (e.g. `head`) stopped early; that is not a failure.
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        result => result.context("Failed to write the report"),
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
@@ -41,6 +89,16 @@ fn main() -> Result<()> {
     let config = config::loader::load_config(cli.config.as_deref())?;
 
     let bib_path = resolve_bib_path(cli.bib_file, config.general.bib_file.as_deref());
+
+    if cli.missing_file_link || cli.broken_file_link {
+        let Some(bib_path) = bib_path else {
+            anyhow::bail!(
+                "--missing-file-link and --broken-file-link need a .bib file \
+                 (as an argument or general.bib_file in the config)"
+            );
+        };
+        return report_file_links(&bib_path, cli.broken_file_link);
+    }
 
     if cli.mcp {
         let Some(bib_path) = bib_path else {
@@ -93,6 +151,24 @@ mod tests {
         let cli = Cli::try_parse_from(["bibtui", "--mcp", "refs.bib"]).unwrap();
         assert!(cli.mcp);
         assert_eq!(cli.bib_file.as_deref(), Some("refs.bib"));
+    }
+
+    #[test]
+    fn test_cli_parses_file_link_flags() {
+        let cli = Cli::try_parse_from(["bibtui", "--missing-file-link", "refs.bib"]).unwrap();
+        assert!(cli.missing_file_link && !cli.broken_file_link);
+        let cli = Cli::try_parse_from(["bibtui", "--broken-file-link", "refs.bib"]).unwrap();
+        assert!(cli.broken_file_link && !cli.missing_file_link);
+    }
+
+    #[test]
+    fn test_cli_report_modes_are_mutually_exclusive() {
+        let modes = ["--missing-file-link", "--broken-file-link", "--mcp"];
+        for (i, a) in modes.iter().enumerate() {
+            for b in &modes[i + 1..] {
+                assert!(Cli::try_parse_from(["bibtui", a, b]).is_err(), "{a} {b}");
+            }
+        }
     }
 
     #[test]

@@ -84,10 +84,12 @@ Arguments:
   [BIB_FILE]  Path to .bib file
 
 Options:
-  -c, --config <CONFIG>  Path to config file
-      --mcp              Run as a Model Context Protocol server on stdin/stdout (for AI assistants such as Claude) instead of opening the TUI
-  -h, --help             Print help
-  -V, --version          Print version
+  -c, --config <CONFIG>    Path to config file
+      --mcp                Run as a Model Context Protocol server on stdin/stdout (for AI assistants such as Claude) instead of opening the TUI
+      --missing-file-link  Print the sorted citation keys of entries with no attached file, then exit
+      --broken-file-link   Print the sorted citation keys of entries with an attached file that does not exist, then exit
+  -h, --help               Print help
+  -V, --version            Print version
 ```
 
 If no file is given on the command line, bibtui looks for `bib_file` in the config file. A path that does not exist yet opens a blank library and the file is created on first save.
@@ -96,6 +98,17 @@ If no file is given on the command line, bibtui looks for `bib_file` in the conf
 bibtui references.bib
 bibtui --config ~/dotfiles/bibtui.yaml references.bib
 ```
+
+### Checking file links
+
+Two options print a sorted list of citation keys, one per line, and exit without opening the TUI or changing the library:
+
+```sh
+bibtui --missing-file-link references.bib   # entries with no attached file
+bibtui --broken-file-link references.bib    # entries with an attached file that does not exist
+```
+
+An entry with several attachments is listed as broken if any of them does not exist. Relative paths are resolved as in the TUI: against JabRef's `fileDirectory` if set, otherwise the `.bib` file's directory. Warnings go to stderr, so the output can be piped. The two options cannot be combined.
 
 ## MCP server (Claude and other AI assistants)
 
