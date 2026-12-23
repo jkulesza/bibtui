@@ -150,22 +150,37 @@ fn bare_doi(text: &str) -> Option<String> {
 /// Extract a DOI from `text` that starts with `10.`.
 /// Returns `None` if the candidate is not a valid DOI shape.
 fn extract_doi_at(text: &str) -> Option<String> {
-    // DOI ends at whitespace or common PDF/HTML delimiters
-    let mut end = text
-        .find(|c: char| {
-            c.is_whitespace()
-                || matches!(
-                    c,
-                    '"' | '\'' | '<' | '>' | '{' | '}' | '\\' | ')' | ']' | '\0'
-                )
-        })
-        .unwrap_or(text.len())
-        .min(200);
-    while !text.is_char_boundary(end) {
-        end -= 1;
+    // DOI ends at whitespace, common PDF/HTML delimiters, or a parenthesis it
+    // did not open. Balanced ones belong to it: 10.1016/S0029-5493(98)00123-4.
+    let mut doi = String::new();
+    let mut open = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(mut c) = chars.next() {
+        if c == '\\' {
+            // PDF strings escape parentheses.
+            match chars.next_if(|&next| next == '(' || next == ')') {
+                Some(paren) => c = paren,
+                None => break,
+            }
+        }
+        if c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '{' | '}' | ']' | '\0') {
+            break;
+        }
+        if c == '(' {
+            open.push(doi.len());
+        } else if c == ')' && open.pop().is_none() {
+            break;
+        }
+        if doi.len() + c.len_utf8() > 200 {
+            break;
+        }
+        doi.push(c);
+    }
+    if let Some(&unclosed) = open.first() {
+        doi.truncate(unclosed);
     }
 
-    let candidate = text[..end].trim_end_matches(['.', ',', ';', ':']);
+    let candidate = doi.trim_end_matches(['.', ',', ';', ':']);
 
     // Validate: 10.XXXX/suffix  (XXXX = 4+ ASCII digits)
     let slash = candidate.find('/')?;
@@ -447,5 +462,30 @@ mod tests {
             "10.1234/tail"
         );
         assert_eq!(reader.bytes_read, 250_000);
+    }
+
+    #[test]
+    fn test_doi_containing_parentheses() {
+        for (text, doi) in [
+            (
+                "doi:10.1016/S0029-5493(98)00123-4 more",
+                "10.1016/S0029-5493(98)00123-4",
+            ),
+            // The DOI itself is in parentheses.
+            (
+                "(doi:10.1016/S0029-5493(98)00123-4)",
+                "10.1016/S0029-5493(98)00123-4",
+            ),
+            ("see (doi:10.1234/abc).", "10.1234/abc"),
+            // Parentheses are escaped inside PDF strings.
+            (
+                r"/Subject (doi:10.1016/S0029-5493\(98\)00123-4)",
+                "10.1016/S0029-5493(98)00123-4",
+            ),
+            // A parenthesis that never closes is not part of the DOI.
+            ("doi:10.1234/abc(see", "10.1234/abc"),
+        ] {
+            assert_eq!(find_doi_in_text(text).as_deref(), Some(doi), "{text}");
+        }
     }
 }

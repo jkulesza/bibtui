@@ -30,6 +30,7 @@
 - **Fix: imported conference papers and chapters get a `booktitle`**: the venue was stored as `journal`, which BibTeX does not use for them.
 - **Fix: ISBN imports split names correctly**: `John Andrew Smith` was imported as `Andrew Smith, John`.
 - **Fix: a DOI with ten digits is not taken for an ISBN**: for example `10.2172/4074`.
+- **Fix: DOIs containing parentheses are read from PDFs**: `10.1016/S0029-5493(98)00123-4` was cut at the parenthesis.
 
 ### 0.72.1
 
