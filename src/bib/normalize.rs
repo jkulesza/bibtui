@@ -219,8 +219,8 @@ fn month_name_to_num(s: &str) -> Option<u32> {
 
 /// Escape bare underscores (`_`) as `\_` for LaTeX compatibility.
 ///
-/// Already-escaped `\_` sequences and underscores inside math mode (`$...$`)
-/// are left untouched.
+/// Already-escaped `\_` sequences and underscores inside math mode (`$...$`
+/// and `$$...$$`) are left untouched.
 pub fn escape_underscores(s: &str) -> String {
     if !s.contains('_') {
         return s.to_string();
@@ -229,14 +229,24 @@ pub fn escape_underscores(s: &str) -> String {
     let n = chars.len();
     let mut result = String::with_capacity(s.len() + 8);
     let mut in_math = false;
+    let mut display = false;
     let mut i = 0;
     while i < n {
         let c = chars[i];
         if c == '$' && (i == 0 || chars[i - 1] != '\\') {
             // An escaped dollar sign (\$) is a literal '$' and must not toggle
             // math mode, mirroring how escape_ampersands checks the prev char.
+            // `$$` is one display delimiter, except right after inline math,
+            // where its first `$` closes that formula.
+            if !in_math {
+                display = chars.get(i + 1) == Some(&'$');
+            }
             in_math = !in_math;
             result.push(c);
+            if display && chars.get(i + 1) == Some(&'$') {
+                result.push('$');
+                i += 1;
+            }
         } else if c == '_' && !in_math && (i == 0 || chars[i - 1] != '\\') {
             result.push_str("\\_");
         } else {

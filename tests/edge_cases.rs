@@ -1,7 +1,7 @@
 //! Edge cases found by reviewing the code for correctness: inputs that used
 //! to panic, lose data, or give a wrong result without any warning.
 
-use bibtui::bib::normalize::{normalize_date, ordinals_to_superscript};
+use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use pretty_assertions::assert_eq;
 
 // ── Save actions ────────────────────────────────────────────────────────
@@ -33,4 +33,11 @@ fn normalize_date_never_invents_a_year() {
     assert_eq!(normalize_date("12.5.1999"), "1999-05-12");
     assert_eq!(normalize_date("3/2020"), "2020-03");
     assert_eq!(normalize_date("March 15, 2020"), "2020-03-15");
+}
+
+#[test]
+fn escape_underscores_leaves_display_math_alone() {
+    assert_eq!(escape_underscores("$$k_{eff}$$ a_b"), r"$$k_{eff}$$ a\_b");
+    // Two adjacent inline formulas are not display math.
+    assert_eq!(escape_underscores("$a_1$$b_2$ c_d"), r"$a_1$$b_2$ c\_d");
 }
