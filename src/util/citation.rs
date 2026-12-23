@@ -44,6 +44,27 @@ fn disp(s: &str) -> String {
     strip_case_braces(&render_latex(s))
 }
 
+/// A `doi` or `url` for use as a link: braces and LaTeX escapes are removed,
+/// but nothing is typeset (`~` and `--` are part of the address).
+fn link_field(entry: &Entry, name: &str) -> String {
+    let raw = entry.fields.get(name).map(String::as_str).unwrap_or("");
+    let mut link = strip_case_braces(raw);
+    for (latex, plain) in [
+        ("\\textasciitilde ", "~"),
+        ("\\textasciitilde", "~"),
+        ("$\\sim$", "~"),
+        ("$\\backslash$", "\\"),
+        ("\\~", "~"),
+        ("\\_", "_"),
+        ("\\%", "%"),
+        ("\\&", "&"),
+        ("\\#", "#"),
+    ] {
+        link = link.replace(latex, plain);
+    }
+    link.trim().to_string()
+}
+
 fn field(entry: &Entry, name: &str) -> String {
     entry.fields.get(name).map(|v| disp(v)).unwrap_or_default()
 }
@@ -267,8 +288,8 @@ fn push_year_month(p: &mut Vec<String>, entry: &Entry, year: &str) {
 /// No period follows the link: pasted into a document or browser, a trailing
 /// period is easily taken as part of the URL and breaks it.
 fn push_link(s: &mut String, entry: &Entry) {
-    let doi = field(entry, "doi");
-    let url = field(entry, "url");
+    let doi = link_field(entry, "doi");
+    let url = link_field(entry, "url");
 
     let link_url = if !doi.is_empty() {
         let raw = doi.trim();

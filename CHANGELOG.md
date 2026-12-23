@@ -20,6 +20,7 @@
 - **Fix: display math shows no stray `$`**: `$$\alpha$$` left a dollar sign behind.
 - **Fix: `\$` is shown as a dollar sign**: text between two of them was rendered as math.
 - **Fix: `\%`, `\_` and `\#` are shown without the backslash**: only `\&` was.
+- **Fix: links in citations are no longer typeset**: `~` became a space and `--` an en dash, breaking the DOI or URL.
 
 ### 0.72.1
 

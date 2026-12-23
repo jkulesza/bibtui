@@ -140,7 +140,7 @@ pub(super) fn format_slidefooter(
                 p.push(title);
             } else {
                 let how = field(entry, "howpublished");
-                let doi = field(entry, "doi");
+                let doi = super::link_field(entry, "doi");
                 if !how.is_empty() {
                     p.push(shorten(&how));
                 } else if !doi.is_empty() {

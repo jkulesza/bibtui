@@ -3,10 +3,11 @@
 
 use bibtui::bib::citekey::generate_citekey;
 use bibtui::bib::dedup::first_surname_in;
-use bibtui::bib::model::Database;
+use bibtui::bib::model::{Database, Entry, EntryType};
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::author::{abbreviate_authors, normalize_author_names};
+use bibtui::util::citation::format_citation;
 use bibtui::util::latex::render_latex;
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use bibtui::util::titlecase::apply_titlecase;
@@ -22,6 +23,17 @@ fn fields(pairs: &[(&str, &str)]) -> IndexMap<String, String> {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
+}
+
+fn article(pairs: &[(&str, &str)]) -> Entry {
+    Entry {
+        entry_type: EntryType::Article,
+        citation_key: "k".into(),
+        fields: fields(pairs),
+        group_memberships: Vec::new(),
+        raw_index: 0,
+        dirty: false,
+    }
 }
 
 fn title(s: &str) -> String {
@@ -223,4 +235,28 @@ fn latex_escaped_dollar_is_not_math() {
 #[test]
 fn latex_escaped_symbols() {
     assert_eq!(render_latex(r"50\% of a\_b \#1 R\&D"), "50% of a_b #1 R&D");
+}
+
+// ── Citations ───────────────────────────────────────────────────────────
+
+#[test]
+fn citation_links_are_not_typeset() {
+    let e = article(&[("title", "T"), ("url", "https://x.org/~me/a--b\\_c")]);
+    assert_eq!(
+        format_citation(&e, "IEEEtranN"),
+        "\"T\". https://x.org/~me/a--b_c"
+    );
+    let e = article(&[
+        ("title", "T"),
+        ("url", r"https://x.org/{\~{}}a$\backslash$b\%20c"),
+    ]);
+    assert_eq!(
+        format_citation(&e, "IEEEtranN"),
+        r#""T". https://x.org/~a\b%20c"#
+    );
+    let e = article(&[("title", "T"), ("doi", "10.1/a--b\\_c")]);
+    assert_eq!(
+        format_citation(&e, "IEEEtranN"),
+        "\"T\". https://doi.org/10.1/a--b_c"
+    );
 }
