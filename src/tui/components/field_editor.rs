@@ -36,6 +36,7 @@ pub struct FieldEditorState {
     /// Unnamed register: set by `x` and `dw`; read by `p`.
     pub unnamed_register: String,
     /// Per-keystroke undo for Replace mode: each entry is (byte_pos, original_text).
+    /// Deleting text clears it, since the positions no longer apply.
     /// `original_text` is the character that was overwritten (empty string if we appended).
     /// Cleared when leaving Replace mode.
     pub replace_undo_stack: Vec<(usize, String)>,
@@ -241,7 +242,12 @@ impl FieldEditorState {
                 self.name_cursor = prev;
             }
         } else if self.editing_mode == EditingMode::Replace {
-            if let Some((pos, original)) = self.replace_undo_stack.pop() {
+            // A completion may have replaced the text the stack refers to.
+            let restorable = self
+                .replace_undo_stack
+                .pop()
+                .filter(|(pos, _)| *pos < self.value.len() && self.value.is_char_boundary(*pos));
+            if let Some((pos, original)) = restorable {
                 // Remove the character we typed at `pos`.
                 let typed_len = self.value[pos..]
                     .chars()
@@ -293,6 +299,7 @@ impl FieldEditorState {
                 .unwrap_or(0);
             self.unnamed_register = self.value[self.cursor..self.cursor + next_len].to_string();
             self.value.drain(self.cursor..self.cursor + next_len);
+            self.replace_undo_stack.clear();
         }
     }
 
@@ -507,6 +514,7 @@ impl FieldEditorState {
             self.unnamed_register = self.value[start..self.cursor].to_string();
             self.value.drain(start..self.cursor);
             self.cursor = start;
+            self.replace_undo_stack.clear();
         }
     }
 
@@ -516,6 +524,7 @@ impl FieldEditorState {
             self.unnamed_register = self.value[..self.cursor].to_string();
             self.value.drain(..self.cursor);
             self.cursor = 0;
+            self.replace_undo_stack.clear();
         }
     }
 
@@ -2418,6 +2427,28 @@ mod tests {
             // Any of these used to panic on a cursor inside the character.
             ed.delete();
             ed.cursor_left();
+        }
+    }
+
+    #[test]
+    fn replace_mode_backspace_after_deleting_text() {
+        type Deletion = fn(&mut FieldEditorState);
+        let deletions: [Deletion; 3] = [
+            |ed| {
+                ed.cursor_home();
+                (0..10).for_each(|_| ed.delete());
+            },
+            FieldEditorState::delete_word_back,
+            FieldEditorState::delete_to_home,
+        ];
+        for delete in deletions {
+            let mut ed = FieldEditorState::new("note", "abc");
+            ed.editing_mode = EditingMode::Replace;
+            "xyz".chars().for_each(|c| ed.push_char(c));
+            delete(&mut ed);
+            let left = ed.value.clone();
+            (0..5).for_each(|_| ed.backspace());
+            assert_eq!(ed.value, left);
         }
     }
 }

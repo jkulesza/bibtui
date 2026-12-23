@@ -39,6 +39,7 @@
 - **Fix: settings can be imported from a `~/` path**: `Tab` completed such paths but the import could not read them.
 - **Fix: similar author names are grouped the same way every time**: the clusters could differ between runs and leave names out.
 - **Fix: `l` at the end of a value ending in `é` no longer crashes the next edit**: the cursor was placed inside the character.
+- **Fix: Backspace in Replace mode no longer crashes after deleting text**: it used positions from before the deletion.
 
 ### 0.72.1
 
