@@ -2,8 +2,9 @@
 ///
 /// - Words that case-insensitively match an entry in `ignore_words` are reproduced
 ///   in the canonical form given in that list (e.g. "mcnp" → "MCNP").
-/// - Words that start or end with `{` / `}` are passed through unchanged (BibTeX
-///   case-protection braces are respected).
+/// - Text in braces (BibTeX case protection), math (`$...$`) and LaTeX command
+///   names are never changed. A special character such as `{\"O}` is a letter of
+///   its word, as in BibTeX.
 /// - Words in `stop_words` are lowercased unless they are the first or last word.
 /// - Hyphenated compounds are split on `-`; each part is titlecased independently
 ///   (after the first part, stop words remain lowercase but other words are
@@ -17,17 +18,134 @@ pub fn apply_titlecase(input: &str, ignore_words: &[String], stop_words: &[Strin
     if let Some(inner) = strip_outer_braces(input) {
         return format!("{{{}}}", apply_titlecase(inner, ignore_words, stop_words));
     }
-    let words: Vec<&str> = input.split_whitespace().collect();
+    let chars = classify(input);
+    let words: Vec<&[TitleChar]> = chars
+        .split(|t| t.c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect();
     let n = words.len();
     words
         .iter()
         .enumerate()
-        .map(|(i, &word)| {
+        .map(|(i, word)| {
             let is_boundary = i == 0 || i == n - 1;
             titlecase_compound_word(word, is_boundary, ignore_words, stop_words)
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// A character of a title and how its surroundings constrain it.
+#[derive(Clone, Copy)]
+struct TitleChar {
+    c: char,
+    /// Its case must not change.
+    protected: bool,
+    /// Inside a brace group or formula, so not at the start of a word.
+    nested: bool,
+}
+
+/// Mark the parts of a title whose case is not ours to change. A brace or
+/// dollar sign without a partner protects nothing.
+fn classify(input: &str) -> Vec<TitleChar> {
+    let c: Vec<char> = input.chars().collect();
+    let n = c.len();
+    let mut out: Vec<TitleChar> = c
+        .iter()
+        .map(|&c| TitleChar {
+            c,
+            protected: false,
+            nested: false,
+        })
+        .collect();
+    let mut closing = vec![None; n];
+    let mut open = Vec::new();
+    let mut i = 0;
+    while i < n {
+        match c[i] {
+            '\\' => i += 1,
+            '{' => open.push(i),
+            '}' => {
+                if let Some(start) = open.pop() {
+                    closing[start] = Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    // End of the enclosing special character; groups up to there are its
+    // arguments rather than protection.
+    let mut special_end = 0;
+    let mut i = 0;
+    while i < n {
+        let mut end = i; // last index of a protected run starting at `i`
+        match c[i] {
+            '\\' => {
+                let mut j = i + 1;
+                while j < n && c[j].is_ascii_alphabetic() {
+                    j += 1;
+                }
+                let name: String = c[i + 1..j].iter().collect();
+                // Commands that are themselves letters, e.g. `\O`, change case
+                // like letters (a word starting with one is left alone).
+                let is_letter = matches!(name.as_str(), "O" | "L" | "AE" | "OE" | "AA");
+                if name.is_empty() {
+                    end = (i + 1).min(n - 1);
+                    // `\"{O}`: the group is the accent's argument.
+                    let is_accent = matches!(c[end], '"' | '\'' | '^' | '`' | '~' | '=' | '.');
+                    if let Some(close) = closing.get(end + 1).copied().flatten() {
+                        if is_accent {
+                            special_end = special_end.max(close);
+                        }
+                    }
+                } else if is_letter && i > 0 && c[i - 1] == '{' {
+                    i = j;
+                    continue;
+                } else {
+                    end = j - 1;
+                }
+                for t in &mut out[i..=end] {
+                    t.protected = true;
+                }
+            }
+            '$' => {
+                let display = c.get(i + 1) == Some(&'$');
+                let mut j = i + if display { 2 } else { 1 };
+                while j < n && c[j] != '$' {
+                    j += if c[j] == '\\' { 2 } else { 1 };
+                }
+                if j < n {
+                    end = if display { (j + 1).min(n - 1) } else { j };
+                    for t in &mut out[i..=end] {
+                        t.protected = true;
+                    }
+                    for t in &mut out[i + 1..=end] {
+                        t.nested = true;
+                    }
+                }
+            }
+            '{' => {
+                if let Some(close) = closing[i] {
+                    for t in &mut out[i + 1..=close] {
+                        t.nested = true;
+                    }
+                    if c[i + 1] == '\\' {
+                        special_end = special_end.max(close);
+                    } else if i >= special_end {
+                        end = close;
+                        for t in &mut out[i..=close] {
+                            t.protected = true;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        i = end + 1;
+    }
+    out
 }
 
 /// Return the contents of `s` when the whole string is enclosed in a single
@@ -56,66 +174,79 @@ fn strip_outer_braces(s: &str) -> Option<&str> {
     }
 }
 
+fn text(chars: &[TitleChar]) -> String {
+    chars.iter().map(|t| t.c).collect()
+}
+
+/// The canonical form of `chars` when it is an ignored word.
+fn ignored_word<'a>(chars: &[TitleChar], ignore_words: &'a [String]) -> Option<&'a String> {
+    if chars.iter().any(|t| t.protected) {
+        return None;
+    }
+    let lower = text(chars).to_lowercase();
+    ignore_words.iter().find(|iw| iw.to_lowercase() == lower)
+}
+
 /// Handle a single space-separated token, which may be a hyphenated compound.
 fn titlecase_compound_word(
-    word: &str,
+    word: &[TitleChar],
     force_cap: bool,
     ignore_words: &[String],
     stop_words: &[String],
 ) -> String {
-    if !word.contains('-') {
-        return titlecase_word(word, force_cap, ignore_words, stop_words);
+    // The rest of a brace group or formula that contains a space.
+    if word[0].nested {
+        return text(word);
     }
-    word.split('-')
+    word.split(|t| t.c == '-' && !t.nested)
         .enumerate()
         .map(|(j, part)| {
             // First part inherits the boundary status of the whole compound.
             // Parts after a hyphen are treated as non-boundary: stop words stay
             // lowercase, all other words are capitalized.
-            titlecase_word(
-                part,
-                if j == 0 { force_cap } else { false },
-                ignore_words,
-                stop_words,
-            )
+            titlecase_word(part, j == 0 && force_cap, ignore_words, stop_words)
         })
         .collect::<Vec<_>>()
         .join("-")
 }
 
 fn titlecase_word(
-    word: &str,
+    word: &[TitleChar],
     force_cap: bool,
     ignore_words: &[String],
     stop_words: &[String],
 ) -> String {
-    // Pass through BibTeX case-protecting braces unchanged.
-    if word.starts_with('{') || word.ends_with('}') {
-        return word.to_string();
+    let Some(first) = word.first() else {
+        return String::new();
+    };
+    // Pass through words that begin with protected text unchanged.
+    if first.c == '{' || (first.protected && first.c != '\\') {
+        return text(word);
     }
 
     // Check ignore list — case-insensitive lookup, return canonical form.
-    let lower = word.to_lowercase();
-    for iw in ignore_words {
-        if iw.to_lowercase() == lower {
-            return iw.clone();
-        }
+    if let Some(canonical) = ignored_word(word, ignore_words) {
+        return canonical.clone();
     }
 
     // Lowercase stop words (unless at a boundary).
+    let lower = text(word).to_lowercase();
     if !force_cap && stop_words.iter().any(|sw| sw.to_lowercase() == lower) {
         return lower;
     }
 
     // Capitalize: first letter upper, remainder lower.
-    let mut chars = word.chars();
-    match chars.next() {
-        None => String::new(),
-        Some(first) => {
-            let upper: String = first.to_uppercase().collect();
-            upper + &chars.as_str().to_lowercase()
+    let mut out = String::new();
+    for (i, t) in word.iter().enumerate() {
+        if t.protected {
+            out.push(t.c);
+        } else if i == 0 {
+            out.extend(t.c.to_uppercase());
+        } else {
+            out.extend(t.c.to_lowercase());
         }
     }
+    out
 }
 
 /// Strip BibTeX case-protecting inner braces from a string for display purposes.

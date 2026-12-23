@@ -8,6 +8,7 @@ use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_sup
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::author::{abbreviate_authors, normalize_author_names};
 use bibtui::util::open::{parse_file_field, serialize_file_field};
+use bibtui::util::titlecase::apply_titlecase;
 use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
 
@@ -20,6 +21,15 @@ fn fields(pairs: &[(&str, &str)]) -> IndexMap<String, String> {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
+}
+
+fn title(s: &str) -> String {
+    let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
+    apply_titlecase(
+        s,
+        &words(&["MCNP", "OpenMC", "TRIPOLI-4"]),
+        &words(&["a", "an", "and", "in", "of", "on", "the", "with"]),
+    )
 }
 
 // ── Save actions ────────────────────────────────────────────────────────
@@ -143,4 +153,36 @@ fn both_name_orders_give_the_same_duplicate_key() {
     ] {
         assert_eq!(first_surname_in(a), first_surname_in(b), "{a} / {b}");
     }
+}
+
+// ── Title case ──────────────────────────────────────────────────────────
+
+#[test]
+fn titlecase_leaves_protected_text_alone() {
+    for (input, expected) in [
+        (
+            "notes on {The MCNP Code} manual",
+            "Notes on {The MCNP Code} Manual",
+        ),
+        ("using pre{MCNP}post tools", "Using Pre{MCNP}post Tools"),
+        ("computing $K_{eff}$ values", "Computing $K_{eff}$ Values"),
+        ("the $\\Gamma + X$ point", "The $\\Gamma + X$ Point"),
+        ("$$A - B$$ terms", "$$A - B$$ Terms"),
+        ("writing \\LaTeX documents", "Writing \\LaTeX Documents"),
+        (
+            "\\emph{In Situ Test} results",
+            "\\emph{In Situ Test} Results",
+        ),
+        ("work of erd{\\H o}s", "Work of Erd{\\H o}s"),
+    ] {
+        assert_eq!(title(input), expected);
+    }
+}
+
+#[test]
+fn titlecase_still_converts_accented_letters() {
+    assert_eq!(title("SCH{\\\"O}N RESULTS"), "Sch{\\\"o}n Results");
+    assert_eq!(title("SCH{\\\"{O}}N RESULTS"), "Sch{\\\"{o}}n Results");
+    assert_eq!(title("SCH\\\"{O}N RESULTS"), "Sch\\\"{o}n Results");
+    assert_eq!(title("S{\\O}REN RESULTS"), "S{\\o}ren Results");
 }

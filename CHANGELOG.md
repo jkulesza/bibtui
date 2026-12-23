@@ -13,6 +13,7 @@
 - **Fix: the author column shows whole surnames**: `Guido van Rossum` showed as `Rossum`, `John Smith Jr.` as `Jr.`, and `Erd{\H o}s` was cut at the space.
 - **Fix: `and others` shows as "et al." in the author column**: it was shown as if it were a second author.
 - **Fix: duplicates are found whichever way round names are written**: `Guido van Rossum` and `van Rossum, Guido` counted as different authors.
+- **Fix: title case leaves protected text alone**: it changed words in the middle of a brace group, formulas such as `$K_{eff}$`, and command names such as `\LaTeX`.
 
 ### 0.72.1
 
