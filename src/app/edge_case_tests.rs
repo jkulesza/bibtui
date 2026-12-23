@@ -115,3 +115,25 @@ fn settings_import_expands_the_home_directory() {
     app.import_settings(&format!("~/{}", relative.display()));
     assert_eq!(app.config.general.yank_format, "bibtex");
 }
+
+#[test]
+fn name_clusters_do_not_depend_on_hash_order() {
+    let names = [
+        "Kulesza, Jonathan A.",
+        "Kulesza, Jonathan",
+        "Kulesza, onathan A.",
+        "Kulesza, nathan A.",
+        "Kulesza, athan A.",
+    ];
+    let bib: String = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| format!("@Misc{{k{i},\n  author = {{{n}}},\n}}\n"))
+        .collect();
+    let (mut app, _dir) = app_with(&bib, |_| {});
+    for _ in 0..20 {
+        let clusters = app.build_name_clusters();
+        assert_eq!(clusters.len(), 1);
+        assert_eq!(clusters[0].variants.len(), names.len());
+    }
+}

@@ -105,36 +105,43 @@ impl App {
 
         let mut matcher = Matcher::new(NucleoConfig::DEFAULT);
 
+        // Which group each merged group went into, so that a chain of merges
+        // ends in one group whatever order the pairs are visited in.
+        let mut merged_into: HashMap<String, String> = HashMap::new();
+        fn root(merged_into: &HashMap<String, String>, mut key: String) -> String {
+            while let Some(next) = merged_into.get(&key) {
+                key = next.clone();
+            }
+            key
+        }
+
         // For each last-name bucket with >1 name, check pairwise fuzzy scores
         for bucket_names in last_name_groups.values() {
-            if bucket_names.len() < 2 {
-                continue;
-            }
-            for i in 0..bucket_names.len() {
-                for j in (i + 1)..bucket_names.len() {
-                    let a = &bucket_names[i];
-                    let b = &bucket_names[j];
-                    let key_a = normalize_key(a);
-                    let key_b = normalize_key(b);
+            for (i, a) in bucket_names.iter().enumerate() {
+                for b in &bucket_names[i + 1..] {
+                    let key_a = root(&merged_into, normalize_key(a));
+                    let key_b = root(&merged_into, normalize_key(b));
                     if key_a == key_b {
                         continue; // already grouped
                     }
-                    let pattern = Pattern::new(
-                        a,
-                        CaseMatching::Ignore,
-                        Normalization::Smart,
-                        AtomKind::Fuzzy,
-                    );
-                    let mut buf = Vec::new();
-                    let haystack = Utf32Str::new(b, &mut buf);
-                    if let Some(score) = pattern.score(haystack, &mut matcher) {
-                        if score > 80 {
-                            let merged_key = key_a.clone();
-                            if let Some(existing) = groups.get_mut(&key_b) {
-                                let taken: Vec<String> = std::mem::take(existing);
-                                groups.entry(merged_key).or_default().extend(taken);
-                            }
+                    // The score depends on which name is the pattern.
+                    let mut similar = |pattern: &str, text: &str| {
+                        let pattern = Pattern::new(
+                            pattern,
+                            CaseMatching::Ignore,
+                            Normalization::Smart,
+                            AtomKind::Fuzzy,
+                        );
+                        let mut buf = Vec::new();
+                        pattern
+                            .score(Utf32Str::new(text, &mut buf), &mut matcher)
+                            .is_some_and(|score| score > 80)
+                    };
+                    if similar(a, b) || similar(b, a) {
+                        if let Some(names) = groups.remove(&key_b) {
+                            groups.entry(key_a.clone()).or_default().extend(names);
                         }
+                        merged_into.insert(key_b, key_a);
                     }
                 }
             }
