@@ -381,10 +381,8 @@ pub fn ordinals_to_superscript(s: &str) -> String {
 /// and the character after the suffix is not alphabetic (or `s` ends there),
 /// return `(canonical_suffix, byte_length)`.
 fn ordinal_suffix(s: &str) -> Option<(&'static str, usize)> {
-    if s.len() < 2 {
-        return None;
-    }
-    let candidate = &s[..2];
+    // `None` when shorter, or when byte 2 is inside a multibyte character.
+    let candidate = s.get(..2)?;
     let after = &s[2..];
     // Word-boundary check: next char must not be alphabetic
     if after.starts_with(|c: char| c.is_alphabetic()) {

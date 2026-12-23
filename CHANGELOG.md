@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+- **Fix: the ordinals save action no longer crashes on text like `10–20`**: it looked at the two bytes after a number, which panicked when they split a multibyte character such as an en dash or a degree sign.
+
 ### 0.72.1
 
 - **Fix: editing a file path no longer inserts `../`** (#66): changing an attachment's path by hand to a file that did not exist yet, or adding one, stored the name behind a run of `../` (for example `../../../../../../PhD-Thesis_2014_Roberts.pdf`), because the typed path was not read as relative to the file directory. A relative path is now kept as typed, unless it names a file found only in the working directory, where `Tab` completes paths. Absolute paths are still made relative, now also when the file or the file directory does not exist, or the `.bib` was opened by bare name.
