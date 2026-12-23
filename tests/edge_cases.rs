@@ -8,6 +8,7 @@ use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_sup
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::author::{abbreviate_authors, normalize_author_names};
 use bibtui::util::citation::format_citation;
+use bibtui::util::export::export_ris;
 use bibtui::util::latex::render_latex;
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use bibtui::util::titlecase::apply_titlecase;
@@ -277,4 +278,23 @@ fn citation_authors_with_others() {
         cite("A. Bee and C. Dee and others"),
         "A. Bee, C. Dee, et al."
     );
+}
+
+// ── Exports ─────────────────────────────────────────────────────────────
+
+#[test]
+fn exported_page_ranges() {
+    for (pages, start, end) in [
+        ("10-1-10-9", "10-1", "10-9"),
+        ("10-1--10-9", "10-1", "10-9"),
+        ("100–115", "100", "115"),
+        ("100---115", "100", "115"),
+        ("100 -- 115", "100", "115"),
+    ] {
+        let ris = export_ris(&db(&format!("@Article{{k,\n  pages = {{{pages}}},\n}}\n")));
+        assert!(
+            ris.contains(&format!("SP  - {start}\nEP  - {end}\n")),
+            "{pages}: {ris}"
+        );
+    }
 }

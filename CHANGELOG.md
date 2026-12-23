@@ -23,6 +23,7 @@
 - **Fix: links in citations are no longer typeset**: `~` became a space and `--` an en dash, breaking the DOI or URL.
 - **Fix: citations keep name particles**: `Guido van Rossum` was cited as `G. Rossum` instead of `G. van Rossum`.
 - **Fix: `and others` is cited as "et al."**: IEEEtranN citations listed it as an author.
+- **Fix: exported page ranges are split correctly**: `10-1-10-9`, `100–115` and `100---115` gave wrong first and last pages.
 
 ### 0.72.1
 

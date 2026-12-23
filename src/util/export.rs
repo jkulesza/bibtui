@@ -46,19 +46,30 @@ fn strip_braces(s: &str) -> String {
 }
 
 /// Split a BibTeX `pages` field into (first, last).
-/// `100--115`, `100-115`, `100` all handled.
+/// `100--115`, `100–115`, `100-115`, `100` all handled. Page numbers may
+/// contain hyphens themselves: `10-1--10-9` and `10-1-10-9` are both 10-1 to
+/// 10-9.
 fn split_pages(pages: &str) -> (String, String) {
     let stripped = strip_braces(pages);
-    // Double-hyphen: "100--115"
-    if let Some(idx) = stripped.find("--") {
-        return (stripped[..idx].to_string(), stripped[idx + 2..].to_string());
+    let range = |left: &str, right: &str| (left.trim().to_string(), right.trim().to_string());
+    if let Some((left, right)) = stripped
+        .split_once("--")
+        .or_else(|| stripped.split_once(['\u{2013}', '\u{2014}']))
+    {
+        return range(left, right.trim_start_matches('-'));
     }
-    // Single hyphen: "100-115" (only when there are digits on both sides)
-    if let Some(idx) = stripped.find('-') {
-        let left = &stripped[..idx];
-        let right = &stripped[idx + 1..];
+    // Single hyphens (only when there is something on both sides): split at
+    // the middle one, or at the first when there is no middle.
+    let hyphens: Vec<usize> = stripped.match_indices('-').map(|(i, _)| i).collect();
+    let split = if hyphens.len() % 2 == 1 {
+        hyphens.get(hyphens.len() / 2)
+    } else {
+        hyphens.first()
+    };
+    if let Some(&idx) = split {
+        let (left, right) = (&stripped[..idx], &stripped[idx + 1..]);
         if !left.is_empty() && !right.is_empty() {
-            return (left.to_string(), right.to_string());
+            return range(left, right);
         }
     }
     (stripped.clone(), stripped)
