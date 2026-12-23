@@ -3,6 +3,7 @@
 
 use bibtui::bib::citekey::generate_citekey;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
+use bibtui::util::open::{parse_file_field, serialize_file_field};
 use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
 
@@ -65,4 +66,24 @@ fn auth_ini_with_more_authors_than_characters() {
 fn auth_ini_counts_characters_not_bytes() {
     let f = fields(&[("author", "Öz, X and Émile, X and Cc, X and Dd, X")]);
     assert_eq!(generate_citekey("[authIni4]", &f), "ÖÉCD");
+}
+
+// ── File field ──────────────────────────────────────────────────────────
+
+#[test]
+fn file_field_keeps_bare_paths_between_other_links() {
+    let paths = |s: &str| -> Vec<(String, String)> {
+        parse_file_field(s)
+            .into_iter()
+            .map(|f| (f.path, f.file_type))
+            .collect()
+    };
+    let pdf = |p: &str| (p.to_string(), "PDF".to_string());
+    assert_eq!(paths("a.pdf;b.pdf"), [pdf("a.pdf"), pdf("b.pdf")]);
+    assert_eq!(paths("a.pdf; :b.pdf:PDF"), [pdf("a.pdf"), pdf("b.pdf")]);
+    // Rewriting the field (as adding an attachment does) keeps them all.
+    assert_eq!(
+        serialize_file_field(&parse_file_field("a.pdf;:b.pdf:PDF")),
+        ":a.pdf:PDF;:b.pdf:PDF"
+    );
 }

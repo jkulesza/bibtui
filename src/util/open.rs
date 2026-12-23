@@ -33,28 +33,11 @@ impl ParsedFile {
 /// Format: `Description:Path:Type` with multiple entries separated by `;`.
 /// Colons within fields are escaped as `\:`.
 ///
-/// Values not written by JabRef commonly hold a plain path such as
-/// `file = {paper.pdf}`. When the whole value contains no unescaped `:` and
-/// no unescaped `;`, it is treated as one bare path with an empty
-/// description and a type derived from the file extension.
+/// Values not written by JabRef commonly hold plain paths such as
+/// `file = {paper.pdf}` or `file = {a.pdf;b.pdf}`. An entry with no unescaped
+/// `:` is treated as a bare path with an empty description and a type derived
+/// from the file extension.
 pub fn parse_file_field(s: &str) -> Vec<ParsedFile> {
-    let trimmed = s.trim();
-    if !trimmed.is_empty() && !has_unescaped_separator(trimmed) {
-        // split_colons never splits here (no unescaped colons); it just
-        // unescapes `\\`, `\;`, and `\:` in the single segment.
-        let path = split_colons(trimmed).into_iter().next().unwrap_or_default();
-        let file_type = Path::new(&path)
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_uppercase())
-            .unwrap_or_default();
-        return vec![ParsedFile {
-            description: String::new(),
-            path,
-            file_type,
-        }];
-    }
-
     let mut files = Vec::new();
 
     for segment in split_semicolons(s) {
@@ -63,7 +46,17 @@ pub fn parse_file_field(s: &str) -> Vec<ParsedFile> {
             continue;
         }
         let parts = split_colons(segment);
-        if parts.len() < 2 {
+        if let [path] = parts.as_slice() {
+            let file_type = Path::new(path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_uppercase())
+                .unwrap_or_default();
+            files.push(ParsedFile {
+                description: String::new(),
+                path: path.clone(),
+                file_type,
+            });
             continue;
         }
         let description = parts[0].trim().to_string();
@@ -83,19 +76,6 @@ pub fn parse_file_field(s: &str) -> Vec<ParsedFile> {
     }
 
     files
-}
-
-/// True if `s` contains a `:` or `;` not escaped by a backslash.
-fn has_unescaped_separator(s: &str) -> bool {
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            chars.next();
-        } else if c == ':' || c == ';' {
-            return true;
-        }
-    }
-    false
 }
 
 /// Split on `;` that are not escaped by `\`.

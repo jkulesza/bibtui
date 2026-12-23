@@ -7,6 +7,7 @@
 - **Fix: underscores in `$$...$$` are not escaped**: the underscore save action treated display math as ordinary text.
 - **Fix: `[authIniN]` works with more than N authors**: the leftover-character count underflowed and gave wrong keys.
 - **Fix: `[authIniN]` counts accented letters as one character**: later authors were left out of the key when earlier surnames began with one.
+- **Fix: plain paths in a list of files are kept**: in `file = {a.pdf;b.pdf}` links without colons were ignored, and lost when an attachment was added, edited or renamed.
 
 ### 0.72.1
 
