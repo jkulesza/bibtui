@@ -92,7 +92,8 @@ fn is_page_side(s: &str) -> bool {
 /// - `Month dd, yyyy` or `Month dd yyyy` (e.g. `March 15 2020`).
 /// - `Month yyyy` (e.g. `March 2020`).
 ///
-/// Unrecognised formats are returned unchanged.
+/// Unrecognised formats are returned unchanged. That includes years not
+/// written with four digits: `3/20` may be March 2020 or 20 March.
 pub fn normalize_date(value: &str) -> String {
     let s = value.trim();
 
@@ -108,9 +109,9 @@ pub fn normalize_date(value: &str) -> String {
             if let (Ok(d), Ok(m), Ok(y)) = (
                 parts[0].trim().parse::<u32>(),
                 parts[1].trim().parse::<u32>(),
-                parts[2].trim().parse::<i32>(),
+                parse_year(parts[2].trim()).ok_or(()),
             ) {
-                if (1..=12).contains(&m) && (1..=31).contains(&d) && y > 0 {
+                if (1..=12).contains(&m) && (1..=31).contains(&d) {
                     return format!("{:04}-{:02}-{:02}", y, m, d);
                 }
             }
@@ -123,9 +124,9 @@ pub fn normalize_date(value: &str) -> String {
         if parts.len() == 2 {
             if let (Ok(m), Ok(y)) = (
                 parts[0].trim().parse::<u32>(),
-                parts[1].trim().parse::<i32>(),
+                parse_year(parts[1].trim()).ok_or(()),
             ) {
-                if (1..=12).contains(&m) && y > 0 {
+                if (1..=12).contains(&m) {
                     return format!("{:04}-{:02}", y, m);
                 }
             }
@@ -138,6 +139,14 @@ pub fn normalize_date(value: &str) -> String {
     }
 
     s.to_string()
+}
+
+/// A year written with exactly four digits.
+fn parse_year(s: &str) -> Option<u32> {
+    if s.len() != 4 || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok().filter(|&y| y > 0)
 }
 
 /// Return true if `s` looks like an ISO date (yyyy, yyyy-MM, or yyyy-MM-dd).
@@ -172,19 +181,15 @@ fn try_parse_month_year(s: &str) -> Option<String> {
         2 => {
             // "Month yyyy"
             let m = month_name_to_num(tokens[0])?;
-            let y: i32 = tokens[1].parse().ok()?;
-            if y > 0 {
-                Some(format!("{:04}-{:02}", y, m))
-            } else {
-                None
-            }
+            let y = parse_year(tokens[1])?;
+            Some(format!("{:04}-{:02}", y, m))
         }
         3 => {
             // "Month dd yyyy"
             let m = month_name_to_num(tokens[0])?;
             let d: u32 = tokens[1].parse().ok()?;
-            let y: i32 = tokens[2].parse().ok()?;
-            if (1..=31).contains(&d) && y > 0 {
+            let y = parse_year(tokens[2])?;
+            if (1..=31).contains(&d) {
                 Some(format!("{:04}-{:02}-{:02}", y, m, d))
             } else {
                 None
