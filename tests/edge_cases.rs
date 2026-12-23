@@ -2,10 +2,16 @@
 //! to panic, lose data, or give a wrong result without any warning.
 
 use bibtui::bib::citekey::generate_citekey;
+use bibtui::bib::model::Database;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
+use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
+
+fn db(src: &str) -> Database {
+    build_database(parse_bib_file(src).unwrap())
+}
 
 fn fields(pairs: &[(&str, &str)]) -> IndexMap<String, String> {
     pairs
@@ -86,4 +92,16 @@ fn file_field_keeps_bare_paths_between_other_links() {
         serialize_file_field(&parse_file_field("a.pdf;:b.pdf:PDF")),
         ":a.pdf:PDF;:b.pdf:PDF"
     );
+}
+
+// ── Parsing ─────────────────────────────────────────────────────────────
+
+#[test]
+fn repeated_field_keeps_the_first_like_bibtex_and_warns() {
+    let db = db("@Article{k,\n  title = {First},\n  Title = {Second},\n  year = 2020,\n}\n");
+    assert_eq!(db.entries["k"].fields["title"], "First");
+    assert_eq!(db.value_warnings.len(), 1, "{:?}", db.value_warnings);
+    let warning = &db.value_warnings[0];
+    assert_eq!(warning.line, 1);
+    assert!(warning.message.contains("title"), "{}", warning.message);
 }

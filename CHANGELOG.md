@@ -8,6 +8,7 @@
 - **Fix: `[authIniN]` works with more than N authors**: the leftover-character count underflowed and gave wrong keys.
 - **Fix: `[authIniN]` counts accented letters as one character**: later authors were left out of the key when earlier surnames began with one.
 - **Fix: plain paths in a list of files are kept**: in `file = {a.pdf;b.pdf}` links without colons were ignored, and lost when an attachment was added, edited or renamed.
+- **Fix: a repeated field uses its first value, as in BibTeX**: the last one won without notice. `:warnings` now lists repeats; the extra value is still dropped if the entry is changed and saved. The startup message says "field value problem(s)" instead of "@String reference problem(s)".
 
 ### 0.72.1
 

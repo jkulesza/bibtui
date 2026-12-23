@@ -653,11 +653,13 @@ impl App {
         }
 
         // Build a map of original field values (inner content, no delimiters).
-        let original: std::collections::HashMap<String, String> = original_raw
-            .fields
-            .iter()
-            .map(|f| (f.name.to_lowercase(), f.resolved.clone()))
-            .collect();
+        // The first of a repeated field is the one that was loaded.
+        let mut original: std::collections::HashMap<String, String> = Default::default();
+        for f in &original_raw.fields {
+            original
+                .entry(f.name.to_lowercase())
+                .or_insert_with(|| f.resolved.clone());
+        }
 
         // Current non-empty fields must match the original exactly.
         let all_match = entry

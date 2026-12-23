@@ -2595,7 +2595,7 @@ fn undefined_string_names_are_listed_by_warnings() {
     assert!(app
         .status_message
         .as_deref()
-        .is_some_and(|m| m.contains("1 @String reference problem(s)")));
+        .is_some_and(|m| m.contains("1 field value problem(s)")));
     app.command_palette_state.input = "warnings".into();
     app.execute_command();
     let Some(DialogKind::Message { message, .. }) = app.dialog_state.as_ref().map(|d| &d.kind)

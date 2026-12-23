@@ -672,7 +672,7 @@ fn resolve_strings(raw: &mut RawBibFile) -> Vec<ParseWarning> {
 /// [`resolve_strings`]). The raw file keeps the source expressions, which are
 /// written back for every field whose value is unchanged.
 pub fn build_database(mut raw: RawBibFile) -> Database {
-    let value_warnings = resolve_strings(&mut raw);
+    let mut value_warnings = resolve_strings(&mut raw);
     let mut entries = IndexMap::new();
     let mut jabref_meta = JabRefMeta::default();
     let mut duplicate_keys = Vec::new();
@@ -689,14 +689,29 @@ pub fn build_database(mut raw: RawBibFile) -> Database {
         })
         .collect();
 
+    let mut next_line = 1;
     for (idx, item) in raw.items.iter().enumerate() {
+        let line = next_line;
+        next_line += item_text(item).matches('\n').count();
         match item {
             RawItem::Entry(raw_entry) => {
                 let entry_type = EntryType::parse(&raw_entry.entry_type);
                 let mut fields = IndexMap::new();
 
                 for field in &raw_entry.fields {
-                    fields.insert(field.name.clone(), field.resolved.clone());
+                    match fields.entry(field.name.clone()) {
+                        indexmap::map::Entry::Vacant(slot) => {
+                            slot.insert(field.resolved.clone());
+                        }
+                        // As in BibTeX, the first one counts.
+                        indexmap::map::Entry::Occupied(_) => value_warnings.push(ParseWarning {
+                            line,
+                            message: format!(
+                                "{}: field '{}' appears more than once; the first is used, as in BibTeX, and the others are dropped if the entry is changed and saved",
+                                raw_entry.citation_key, field.name
+                            ),
+                        }),
+                    }
                 }
 
                 let groups_field = fields.get("groups").cloned().unwrap_or_default();

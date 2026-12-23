@@ -296,7 +296,7 @@ impl App {
         let value_warnings = database.value_warnings.len();
         if value_warnings > 0 {
             let warning = format!(
-                "{} @String reference problem(s) (:warnings for details)",
+                "{} field value problem(s) (:warnings for details)",
                 value_warnings
             );
             status_message = Some(match status_message {
@@ -3194,3 +3194,5 @@ mod editing_tests;
 
 #[cfg(test)]
 mod completion_tests;
+#[cfg(test)]
+mod edge_case_tests;
