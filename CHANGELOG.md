@@ -41,6 +41,7 @@
 - **Fix: `l` at the end of a value ending in `é` no longer crashes the next edit**: the cursor was placed inside the character.
 - **Fix: Backspace in Replace mode no longer crashes after deleting text**: it used positions from before the deletion.
 - **Fix: shrinking the window with the field editor open no longer crashes**: the editor box was drawn outside a very small window.
+- **Fix: the citation preview no longer crashes in very small windows**: it needed at least five rows.
 
 ### 0.72.1
 

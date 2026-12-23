@@ -28,7 +28,8 @@ pub fn render_citation_preview(
 
     let x = area.x + (area.width.saturating_sub(width)) / 2;
     let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let popup_area = Rect::new(x, y, width, height);
+    // In a tiny window the box is cut off at the window's edge.
+    let popup_area = Rect::new(x, y, width, height).intersection(area);
 
     f.render_widget(Clear, popup_area);
 

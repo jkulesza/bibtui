@@ -186,6 +186,7 @@ fn every_screen_renders_in_tiny_terminals() {
             a.handle_action(Action::DedupReconcile);
             assert!(a.dedup_merge_state.is_some());
         }),
+        ("citation", |a| a.handle_action(Action::ShowCitationPreview)),
         ("validate", |a| a.handle_action(Action::Validate)),
         ("names", |a| a.handle_action(Action::DisambiguateNames)),
     ];
