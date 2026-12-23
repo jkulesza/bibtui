@@ -719,8 +719,9 @@ impl FieldEditorState {
         let x = area.x + (area.width.saturating_sub(editor_width)) / 2;
         // Month mode needs 4 inner rows (text + grid row 1 + grid row 2 + hint).
         let editor_height: u16 = if self.is_month { 6 } else { 3 };
-        let y = area.y + area.height / 2 - editor_height / 2;
-        let editor_area = Rect::new(x, y, editor_width, editor_height);
+        let y = area.y + (area.height / 2).saturating_sub(editor_height / 2);
+        // In a tiny window the box is cut off at the window's edge.
+        let editor_area = Rect::new(x, y, editor_width, editor_height).intersection(area);
 
         f.render_widget(Clear, editor_area);
 
@@ -755,6 +756,9 @@ impl FieldEditorState {
             (&self.value, self.cursor)
         };
 
+        if inner.is_empty() {
+            return; // no room for the text
+        }
         let inner_w = inner.width as usize;
         let cursor_char_idx = text[..cursor_pos].chars().count();
         let total_chars = text.chars().count();

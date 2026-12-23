@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::defaults::default_config;
 use pretty_assertions::assert_eq;
+use ratatui::{backend::TestBackend, Terminal};
 
 /// An app on `bib` in its own directory, with save actions that would change
 /// keys or make backups turned off.
@@ -136,4 +137,73 @@ fn name_clusters_do_not_depend_on_hash_order() {
         assert_eq!(clusters.len(), 1);
         assert_eq!(clusters[0].variants.len(), names.len());
     }
+}
+
+fn find_duplicates(app: &mut App) {
+    app.handle_action(Action::FindDuplicates);
+    app.wait_for_duplicate_scan();
+    assert!(app.dedup_review_state.is_some());
+}
+
+/// Every screen, drawn in every small terminal: resizing a window down to
+/// nothing must not crash with unsaved edits open.
+#[test]
+fn every_screen_renders_in_tiny_terminals() {
+    let bib = "@Article{k,\n  author = {Müller, Jürgen},\n  title = {Ünïcödé title},\n  \
+        month = jan,\n  file = {:a.pdf:PDF},\n}\n\n@Article{k2,\n  title = {Ünïcödé title},\n}\n";
+    type Setup = (&'static str, fn(&mut App));
+    let screens: &[Setup] = &[
+        ("list", |_| {}),
+        ("groups", |a| a.handle_action(Action::FocusGroups)),
+        ("search", |a| {
+            a.handle_action(Action::EnterSearch);
+            a.handle_action(Action::SearchChar('ü'));
+        }),
+        ("command", |a| {
+            a.handle_action(Action::EnterCommand);
+            for c in "sort ".chars() {
+                a.handle_action(Action::CommandChar(c));
+            }
+        }),
+        ("detail", |a| a.handle_action(Action::OpenDetail)),
+        ("editor", |a| {
+            a.handle_action(Action::OpenDetail);
+            a.field_editor_state = Some(FieldEditorState::new("title", "Ünïcödé title"));
+            a.mode = InputMode::Editing;
+        }),
+        ("month editor", |a| {
+            a.handle_action(Action::OpenDetail);
+            a.field_editor_state = Some(FieldEditorState::new("month", "jan"));
+            a.mode = InputMode::Editing;
+        }),
+        ("type picker", |a| a.handle_action(Action::AddEntry)),
+        ("confirm", |a| a.handle_action(Action::DeleteEntry)),
+        ("help", |a| a.handle_action(Action::ShowHelp)),
+        ("settings", |a| a.handle_action(Action::EnterSettings)),
+        ("duplicates", find_duplicates),
+        ("merge", |a| {
+            find_duplicates(a);
+            a.handle_action(Action::DedupReconcile);
+            assert!(a.dedup_merge_state.is_some());
+        }),
+        ("validate", |a| a.handle_action(Action::Validate)),
+        ("names", |a| a.handle_action(Action::DisambiguateNames)),
+    ];
+    let mut failures = Vec::new();
+    for (name, setup) in screens {
+        let (mut app, _dir) = app_with(bib, |_| {});
+        setup(&mut app);
+        for width in [1, 2, 3, 4, 5, 6, 8, 12, 20, 40] {
+            for height in 1..=12 {
+                let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                    terminal.draw(|f| app.render(f)).unwrap();
+                }));
+                if drawn.is_err() {
+                    failures.push(format!("{name} {width}x{height}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "panicked: {}", failures.join(", "));
 }
