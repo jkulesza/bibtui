@@ -1242,9 +1242,9 @@ struct PlannedRename {
 /// target conflicts atomically when creating the destination) and keep
 /// their own undo/status handling.
 ///
-/// Remote links (`https://…`), attachments missing from disk, and files that
-/// another entry also references (per `owners`) are never renamed; the
-/// latter two are returned as human-readable notes so that one broken or
+/// Remote links (`https://…`), attachments missing from disk, files that
+/// another entry also references (per `owners`) and files this entry links
+/// more than once are never renamed; all but the first are returned as human-readable notes so that one broken or
 /// shared link cannot block a save. Save, manual `F`, bulk sync and their
 /// previews all plan through here, so they agree on what is renamed.
 fn plan_filename_renames(
@@ -1258,6 +1258,13 @@ fn plan_filename_renames(
     let safe_stem = crate::util::import::sanitize_filename_stem(citekey);
     let mut plans = Vec::new();
     let mut skipped = Vec::new();
+    let absolute = |path: &str| file_dir.join(path); // an absolute path stays as it is
+    let mut links: std::collections::HashMap<FileId, usize> = Default::default();
+    for path in parsed.iter().map(|pf| absolute(&pf.path)) {
+        if path.exists() {
+            *links.entry(FileId::of(&path)).or_default() += 1;
+        }
+    }
 
     for (i, pf) in parsed.iter().enumerate() {
         let old_rel = PathBuf::from(&pf.path);
@@ -1282,13 +1289,14 @@ fn plan_filename_renames(
         }
 
         // Resolve to absolute paths.
-        let old_abs = if old_rel.is_absolute() {
-            old_rel.clone()
-        } else {
-            file_dir.join(&old_rel)
-        };
+        let old_abs = absolute(&pf.path);
         if !old_abs.exists() {
             skipped.push(format!("{} (file not found)", old_abs.display()));
+            continue;
+        }
+        // Each link would get its own name, but there is only one file.
+        if links.get(&FileId::of(&old_abs)).is_some_and(|&n| n > 1) {
+            skipped.push(format!("{} (linked more than once)", old_abs.display()));
             continue;
         }
         // A file another entry also references cannot follow this entry's

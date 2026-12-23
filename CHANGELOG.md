@@ -35,6 +35,7 @@
 - **Fix: a changed entry type is always saved**: it was dropped if a field of the same entry was then edited and changed back.
 - **Fix: regenerating never gives an empty citation key**: an entry without any of the fields its template uses keeps its key.
 - **Fix: editing groups keeps memberships in groups missing from the tree**: they were removed when the dialog was confirmed; they are now listed in it.
+- **Fix: an entry linking one file twice can be saved**: with `sync_filenames` on, bibtui tried to rename the file twice and the save failed. The file now keeps its name.
 
 ### 0.72.1
 

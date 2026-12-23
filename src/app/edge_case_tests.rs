@@ -84,3 +84,22 @@ fn editing_groups_keeps_memberships_missing_from_the_tree() {
     groups.sort();
     assert_eq!(groups, ["Gone", "Known"]);
 }
+
+#[test]
+fn a_file_linked_twice_does_not_block_saving() {
+    let bib = "@Article{k,\n  title = {T},\n  file  = {:a.pdf:PDF;Copy:a.pdf:PDF},\n}\n";
+    let (mut app, dir) = app_with(bib, |c| c.save.sync_filenames = true);
+    std::fs::write(dir.path().join("a.pdf"), "pdf").unwrap();
+    set_field(&mut app, "k", "title", "Changed");
+    app.dirty = true;
+    let plan = app
+        .prepare_save_plan(false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    app.pending_save = Some(plan);
+    assert!(app.save(), "{:?}", app.status_message);
+    assert!(on_disk(&app).contains("Changed"));
+    // Every link still leads to the file.
+    for path in app.entry_attachment_paths("k") {
+        assert!(path.exists(), "{}", path.display());
+    }
+}
