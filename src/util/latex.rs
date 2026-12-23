@@ -321,7 +321,9 @@ fn render_math_mode(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '$' {
+        if c == '\\' && chars.next_if_eq(&'$').is_some() {
+            result.push('$'); // an escaped dollar sign, not math
+        } else if c == '$' {
             // Display math (`$$...$$`) is treated the same as inline.
             let display = chars.next_if_eq(&'$').is_some();
             let mut math = String::new();
@@ -335,6 +337,9 @@ fn render_math_mode(s: &str) -> String {
                     break;
                 }
                 math.push(mc);
+                if mc == '\\' {
+                    math.extend(chars.next_if_eq(&'$'));
+                }
             }
             if closed {
                 result.push_str(&render_math_content(&math));
