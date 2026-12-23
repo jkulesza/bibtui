@@ -180,6 +180,14 @@ fn every_screen_renders_in_tiny_terminals() {
         ("confirm", |a| a.handle_action(Action::DeleteEntry)),
         ("help", |a| a.handle_action(Action::ShowHelp)),
         ("settings", |a| a.handle_action(Action::EnterSettings)),
+        ("citekey template", |a| {
+            a.handle_action(Action::EnterSettings);
+            a.field_editor_state = Some(FieldEditorState::new("article", "[auth]é"));
+            a.pending_action = Some(PendingAction::EditSetting {
+                setting_id: "citekey.template.article".into(),
+            });
+            a.mode = InputMode::Editing;
+        }),
         ("duplicates", find_duplicates),
         ("merge", |a| {
             find_duplicates(a);

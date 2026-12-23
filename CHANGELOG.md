@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 0.72.2
 
 - **Fix: the ordinals save action no longer crashes on text like `10–20`**: it looked at the two bytes after a number, which panicked when they split a multibyte character such as an en dash or a degree sign.
 - **Fix: dates without a four-digit year are left alone**: the date save action turned `3/20` into `0020-03` and `12.5.99` into `0099-05-12`.
@@ -42,6 +42,7 @@
 - **Fix: Backspace in Replace mode no longer crashes after deleting text**: it used positions from before the deletion.
 - **Fix: shrinking the window with the field editor open no longer crashes**: the editor box was drawn outside a very small window.
 - **Fix: the citation preview no longer crashes in very small windows**: it needed at least five rows.
+- **Fix: editing a citation key template no longer crashes in very small windows**: the position of the help panel underflowed.
 
 ### 0.72.1
 

@@ -43,7 +43,7 @@ pub fn render_settings_screen(f: &mut Frame, app: &mut App) {
         if editing_citekey {
             let editor_w = area.width.saturating_sub(4);
             let editor_x = area.x + (area.width.saturating_sub(editor_w)) / 2;
-            let editor_y = area.y + area.height / 2 - 2;
+            let editor_y = area.y + (area.height / 2).saturating_sub(2);
             // Help panel sits immediately below the 4-row field editor.
             let help_y = editor_y + 4;
             let help_h = area.height.saturating_sub(help_y).min(17);
