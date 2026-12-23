@@ -473,16 +473,12 @@ fn resolve_auth_token(name: &str, author_field: Option<&String>) -> String {
             let base = (n / authors.len()).max(1);
             // With more authors than characters there is nothing to spread.
             let extra = n.saturating_sub(base * authors.len());
-            let mut result = String::new();
-            for (i, a) in authors.iter().enumerate() {
-                let take = base + if i < extra { 1 } else { 0 };
-                let chunk: String = a.chars().take(take).collect();
-                result.push_str(&chunk);
-                if result.len() >= n {
-                    break;
-                }
-            }
-            return result.chars().take(n).collect();
+            return authors
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| a.chars().take(base + usize::from(i < extra)))
+                .take(n)
+                .collect();
         }
     }
 

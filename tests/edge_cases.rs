@@ -60,3 +60,9 @@ fn auth_ini_with_more_authors_than_characters() {
     assert_eq!(generate_citekey("[authIni0]", &f), "");
     assert_eq!(generate_citekey("[authIni6]", &f), "AaBbCD");
 }
+
+#[test]
+fn auth_ini_counts_characters_not_bytes() {
+    let f = fields(&[("author", "Öz, X and Émile, X and Cc, X and Dd, X")]);
+    assert_eq!(generate_citekey("[authIni4]", &f), "ÖÉCD");
+}

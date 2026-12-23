@@ -6,6 +6,7 @@
 - **Fix: dates without a four-digit year are left alone**: the date save action turned `3/20` into `0020-03` and `12.5.99` into `0099-05-12`.
 - **Fix: underscores in `$$...$$` are not escaped**: the underscore save action treated display math as ordinary text.
 - **Fix: `[authIniN]` works with more than N authors**: the leftover-character count underflowed and gave wrong keys.
+- **Fix: `[authIniN]` counts accented letters as one character**: later authors were left out of the key when earlier surnames began with one.
 
 ### 0.72.1
 
