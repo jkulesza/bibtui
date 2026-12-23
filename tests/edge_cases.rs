@@ -8,7 +8,7 @@ use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_sup
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::author::{abbreviate_authors, normalize_author_names};
 use bibtui::util::citation::format_citation;
-use bibtui::util::export::export_ris;
+use bibtui::util::export::{export_csl_json, export_ris};
 use bibtui::util::latex::render_latex;
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use bibtui::util::titlecase::apply_titlecase;
@@ -296,5 +296,24 @@ fn exported_page_ranges() {
             ris.contains(&format!("SP  - {start}\nEP  - {end}\n")),
             "{pages}: {ris}"
         );
+    }
+}
+
+#[test]
+fn exported_name_parts() {
+    let db =
+        db("@Article{k,\n  author = {Guido van Rossum and John Smith Jr. and Doe, III, Ann},\n}\n");
+    let json: serde_json::Value = serde_json::from_str(&export_csl_json(&db).unwrap()).unwrap();
+    assert_eq!(
+        json[0]["author"],
+        serde_json::json!([
+            { "family": "van Rossum", "given": "Guido" },
+            { "family": "Smith", "given": "John", "suffix": "Jr." },
+            { "family": "Doe", "given": "Ann", "suffix": "III" },
+        ])
+    );
+    let ris = export_ris(&db);
+    for line in ["van Rossum, Guido", "Smith, John, Jr.", "Doe, Ann, III"] {
+        assert!(ris.contains(&format!("AU  - {line}\n")), "{ris}");
     }
 }

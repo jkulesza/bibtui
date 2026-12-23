@@ -24,6 +24,7 @@
 - **Fix: citations keep name particles**: `Guido van Rossum` was cited as `G. Rossum` instead of `G. van Rossum`.
 - **Fix: `and others` is cited as "et al."**: IEEEtranN citations listed it as an author.
 - **Fix: exported page ranges are split correctly**: `10-1-10-9`, `100–115` and `100---115` gave wrong first and last pages.
+- **Fix: exports split names correctly**: `Forster, III, Robert Arthur` was exported with the given name `III, Robert Arthur`, and `van` in `Guido van Rossum` went into the given name.
 
 ### 0.72.1
 

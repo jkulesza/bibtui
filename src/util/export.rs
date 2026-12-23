@@ -7,7 +7,7 @@
 //! BibTeX export is handled by `bib::writer`.
 
 use crate::bib::model::{Database, Entry, EntryType};
-use crate::util::author::{literal_name, split_name_list};
+use crate::util::author::{literal_name, split_name_list, split_person};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -78,8 +78,12 @@ fn split_pages(pages: &str) -> (String, String) {
 /// One name from a BibTeX name list, as exported.
 #[derive(Debug, Clone, PartialEq)]
 enum ExportName {
-    /// A personal name split into family and given parts.
-    Person { family: String, given: String },
+    /// A personal name split into its parts.
+    Person {
+        family: String,
+        given: String,
+        suffix: String,
+    },
     /// A brace-protected name (e.g. an organization), kept whole.
     Literal(String),
 }
@@ -90,6 +94,7 @@ impl ExportName {
         ExportName::Person {
             family: family.to_string(),
             given: given.to_string(),
+            suffix: String::new(),
         }
     }
 
@@ -97,10 +102,17 @@ impl ExportName {
     fn to_csl(&self) -> serde_json::Value {
         let mut a = serde_json::Map::new();
         match self {
-            ExportName::Person { family, given } => {
+            ExportName::Person {
+                family,
+                given,
+                suffix,
+            } => {
                 a.insert("family".into(), serde_json::Value::String(family.clone()));
                 if !given.is_empty() {
                     a.insert("given".into(), serde_json::Value::String(given.clone()));
+                }
+                if !suffix.is_empty() {
+                    a.insert("suffix".into(), serde_json::Value::String(suffix.clone()));
                 }
             }
             ExportName::Literal(name) => {
@@ -113,8 +125,16 @@ impl ExportName {
     /// The value of a RIS `AU`/`ED` line for this name.
     fn to_ris(&self) -> String {
         match self {
-            ExportName::Person { family, given } if given.is_empty() => family.clone(),
-            ExportName::Person { family, given } => format!("{family}, {given}"),
+            ExportName::Person {
+                family,
+                given,
+                suffix,
+            } => [family, given, suffix]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", "),
             ExportName::Literal(name) => name.clone(),
         }
     }
@@ -129,23 +149,11 @@ fn parse_authors(author_str: &str) -> Vec<ExportName> {
             if let Some(literal) = literal_name(a) {
                 return ExportName::Literal(strip_braces(literal));
             }
-            if let Some(comma) = a.find(',') {
-                let family = strip_braces(a[..comma].trim());
-                let given = strip_braces(a[comma + 1..].trim());
-                ExportName::Person { family, given }
-            } else {
-                // "First Last" form — last token is family name
-                let parts: Vec<&str> = a.split_whitespace().collect();
-                let (family, given) = match parts.len() {
-                    0 => (String::new(), String::new()),
-                    1 => (strip_braces(parts[0]), String::new()),
-                    _ => {
-                        let family = strip_braces(parts[parts.len() - 1]);
-                        let given = parts[..parts.len() - 1].join(" ");
-                        (family, strip_braces(&given))
-                    }
-                };
-                ExportName::Person { family, given }
+            let name = split_person(a);
+            ExportName::Person {
+                family: strip_braces(&name.surname),
+                given: strip_braces(&name.given),
+                suffix: strip_braces(&name.suffix),
             }
         })
         .filter(|name| match name {
