@@ -643,12 +643,14 @@ impl App {
             return;
         };
 
-        // A changed citation key is always dirty.
+        // A changed citation key or entry type is always dirty.
         let original_raw = match self.database.raw_file.items.get(entry.raw_index) {
             Some(RawItem::Entry(re)) => re,
             _ => return,
         };
-        if entry.citation_key != original_raw.citation_key {
+        if entry.citation_key != original_raw.citation_key
+            || entry.entry_type != EntryType::parse(&original_raw.entry_type)
+        {
             return;
         }
 

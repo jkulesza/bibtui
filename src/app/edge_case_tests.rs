@@ -17,11 +17,30 @@ fn app_with(bib: &str, configure: impl FnOnce(&mut Config)) -> (App, tempfile::T
     (App::new(path, config).unwrap(), dir)
 }
 
+fn on_disk(app: &App) -> String {
+    std::fs::read_to_string(&app.bib_path).unwrap()
+}
+
 fn set_field(app: &mut App, key: &str, field: &str, value: &str) {
     let entry = app.database.entries.get_mut(key).unwrap();
     entry.fields.insert(field.into(), value.into());
     entry.dirty = true;
     app.recheck_dirty(key);
+}
+
+const ONE: &str = "@Article{k,\n  title = {T},\n  year  = {2020},\n}\n";
+
+#[test]
+fn type_change_survives_a_reverted_field_edit() {
+    // Undoing a field edit by hand marks the entry unmodified when it matches
+    // the file again; a changed entry type means it does not match.
+    let (mut app, _dir) = app_with(ONE, |_| {});
+    app.apply_entry_type_change("k", "Misc");
+    set_field(&mut app, "k", "title", "Other");
+    set_field(&mut app, "k", "title", "T");
+    assert!(app.database.entries["k"].dirty);
+    app.request_save(false);
+    assert!(on_disk(&app).starts_with("@Misc{k,"), "{}", on_disk(&app));
 }
 
 #[test]
