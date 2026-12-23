@@ -5,7 +5,7 @@ use bibtui::bib::citekey::generate_citekey;
 use bibtui::bib::model::Database;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use bibtui::bib::parser::{build_database, parse_bib_file};
-use bibtui::util::author::normalize_author_names;
+use bibtui::util::author::{abbreviate_authors, normalize_author_names};
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
@@ -115,4 +115,14 @@ fn normalize_names_wrapped_over_lines() {
         normalize_author_names("John\n  Smith and\n  Jane\tDoe"),
         "Smith, John and Doe, Jane"
     );
+}
+
+#[test]
+fn list_authors_keep_particles_suffixes_and_braces_together() {
+    assert_eq!(abbreviate_authors("Guido van Rossum"), "van Rossum");
+    assert_eq!(abbreviate_authors("John Smith Jr."), "Smith");
+    assert_eq!(abbreviate_authors(r"Paul Erd{\H o}s"), r"Erd{\H o}s");
+    assert_eq!(abbreviate_authors("Jan {van der Berg}"), "{van der Berg}");
+    // A name written entirely in lowercase has no particle.
+    assert_eq!(abbreviate_authors("john smith"), "smith");
 }

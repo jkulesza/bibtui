@@ -73,18 +73,94 @@ pub fn literal_name(name: &str) -> Option<&str> {
     is_single_brace_group(name).then(|| &name[1..name.len() - 1])
 }
 
-/// Extract the last name from a single BibTeX author name.
-fn last_name(author: &str) -> &str {
-    let author = author.trim();
-    if let Some(literal) = literal_name(author) {
-        return literal;
+/// The parts of one personal name, as written (LaTeX markup and braces kept).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersonName {
+    pub given: String,
+    /// The surname with any particle: `van Rossum`.
+    pub surname: String,
+    /// A generational suffix: `Jr.`, `III`.
+    pub suffix: String,
+}
+
+/// Split one BibTeX name into its parts. Commas and spaces inside braces
+/// belong to the word around them, so `Paul Erd{\H o}s` has the surname
+/// `Erd{\H o}s`.
+///
+/// Accepts `Given von Last`, `von Last, Given` and `von Last, Suffix, Given`
+/// (or, as is also common, `von Last, Given, Suffix`).
+pub fn split_person(name: &str) -> PersonName {
+    let parts = split_commas(name);
+    if parts.len() > 1 {
+        let part = |i: usize| tokenize_name(parts.get(i).copied().unwrap_or("")).join(" ");
+        let (given, suffix) = match parts.len() {
+            2 => (part(1), String::new()),
+            _ if is_suffix(&part(2)) && !is_suffix(&part(1)) => (part(1), part(2)),
+            _ => (part(2), part(1)),
+        };
+        return PersonName {
+            given,
+            surname: part(0),
+            suffix,
+        };
     }
-    if let Some(comma) = author.find(',') {
-        // "Last, First" form — last name is everything before the comma
-        author[..comma].trim()
-    } else {
-        // "First Last" form — last name is the last whitespace-delimited token
-        author.split_whitespace().next_back().unwrap_or(author)
+    let mut tokens = tokenize_name(name);
+    let suffix = match tokens.last() {
+        Some(last) if tokens.len() > 2 && is_suffix(last) => tokens.pop().unwrap_or_default(),
+        _ => String::new(),
+    };
+    let Some(last) = tokens.len().checked_sub(1) else {
+        return PersonName::default();
+    };
+    // BibTeX's rule: the first lowercase word starts the surname, though the
+    // last word is always part of it. A name all in lowercase has no particle.
+    let is_lower = |t: &String| t.starts_with(|c: char| c.is_lowercase());
+    let start = match tokens[..last].iter().position(is_lower) {
+        Some(0) if is_lower(&tokens[last]) => last,
+        Some(i) => i,
+        None => last,
+    };
+    PersonName {
+        given: tokens[..start].join(" "),
+        surname: tokens[start..].join(" "),
+        suffix,
+    }
+}
+
+/// Split at commas outside braces.
+fn split_commas(name: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0;
+    for (i, c) in name.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&name[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&name[start..]);
+    parts
+}
+
+/// Generational suffixes that follow the surname ("J. Doe, III").
+fn is_suffix(word: &str) -> bool {
+    let word = word.trim().trim_end_matches('.').to_lowercase();
+    matches!(
+        word.as_str(),
+        "jr" | "sr" | "ii" | "iii" | "iv" | "v" | "vi"
+    )
+}
+
+/// The last name of a single BibTeX author name, for display.
+fn last_name(author: &str) -> String {
+    match literal_name(author) {
+        Some(literal) => literal.to_string(),
+        None => split_person(author).surname,
     }
 }
 
@@ -100,7 +176,7 @@ pub fn abbreviate_authors(s: &str) -> String {
     let names = split_name_list(s);
     match names.len() {
         0 => String::new(),
-        1 => last_name(names[0]).to_string(),
+        1 => last_name(names[0]),
         2 => format!("{} and {}", last_name(names[0]), last_name(names[1])),
         _ => format!("{} et al.", last_name(names[0])),
     }

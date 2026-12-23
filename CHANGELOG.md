@@ -10,6 +10,7 @@
 - **Fix: plain paths in a list of files are kept**: in `file = {a.pdf;b.pdf}` links without colons were ignored, and lost when an attachment was added, edited or renamed.
 - **Fix: a repeated field uses its first value, as in BibTeX**: the last one won without notice. `:warnings` now lists repeats; the extra value is still dropped if the entry is changed and saved. The startup message says "field value problem(s)" instead of "@String reference problem(s)".
 - **Fix: names wrapped over lines are normalized correctly**: a line break inside a name was not seen as a space.
+- **Fix: the author column shows whole surnames**: `Guido van Rossum` showed as `Rossum`, `John Smith Jr.` as `Jr.`, and `Erd{\H o}s` was cut at the space.
 
 ### 0.72.1
 
