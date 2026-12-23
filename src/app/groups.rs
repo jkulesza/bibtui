@@ -172,6 +172,11 @@ impl App {
             self.status_message = Some("No groups defined".to_string());
             return;
         }
+        // Confirming replaces the memberships, so also list those whose group
+        // is not in the tree; otherwise they would be dropped unseen.
+        group_names.extend(memberships.iter().cloned());
+        let mut seen = std::collections::HashSet::new();
+        group_names.retain(|name| seen.insert(name.clone()));
         let groups: Vec<(String, bool)> = group_names
             .into_iter()
             .map(|name| {

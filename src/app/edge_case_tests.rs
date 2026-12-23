@@ -70,3 +70,17 @@ fn regenerating_never_produces_an_empty_key() {
     let message = app.status_message.clone().unwrap_or_default();
     assert!(message.contains("empty"), "{message}");
 }
+
+#[test]
+fn editing_groups_keeps_memberships_missing_from_the_tree() {
+    let bib = "@Article{k,\n  title  = {T},\n  groups = {Gone, Known},\n}\n\n\
+        @Comment{jabref-meta: grouping:\n0 AllEntriesGroup:;\n\
+        1 StaticGroup:Known\\;0\\;1\\;\\;\\;\\;;\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    app.handle_action(Action::OpenDetail);
+    app.handle_action(Action::EditGroups);
+    app.handle_action(Action::DialogConfirm);
+    let mut groups = app.database.entries["k"].group_memberships.clone();
+    groups.sort();
+    assert_eq!(groups, ["Gone", "Known"]);
+}
