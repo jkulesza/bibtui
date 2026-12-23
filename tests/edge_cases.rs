@@ -260,3 +260,11 @@ fn citation_links_are_not_typeset() {
         "\"T\". https://doi.org/10.1/a--b_c"
     );
 }
+
+#[test]
+fn citation_authors_with_particles() {
+    let cite = |a: &str| format_citation(&article(&[("author", a)]), "IEEEtranN");
+    assert_eq!(cite("Guido van Rossum"), "G. van Rossum.");
+    assert_eq!(cite("van Rossum, Guido"), "G. van Rossum.");
+    assert_eq!(cite(r"Paul Erd{\H o}s"), "P. Erdős.");
+}

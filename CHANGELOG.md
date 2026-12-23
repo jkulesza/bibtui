@@ -21,6 +21,7 @@
 - **Fix: `\$` is shown as a dollar sign**: text between two of them was rendered as math.
 - **Fix: `\%`, `\_` and `\#` are shown without the backslash**: only `\&` was.
 - **Fix: links in citations are no longer typeset**: `~` became a space and `--` an en dash, breaking the DOI or URL.
+- **Fix: citations keep name particles**: `Guido van Rossum` was cited as `G. Rossum` instead of `G. van Rossum`.
 
 ### 0.72.1
 

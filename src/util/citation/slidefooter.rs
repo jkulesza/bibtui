@@ -226,24 +226,7 @@ fn surname(name: &str) -> String {
     if is_single_brace_group(name) {
         return acronym(&disp(name));
     }
-    let last = if let Some((before, _)) = name.split_once(',') {
-        before.trim().to_string()
-    } else {
-        // "First von Last": the surname is the last token plus any
-        // lowercase particles immediately before it.
-        let tokens: Vec<&str> = name.split_whitespace().collect();
-        let mut start = tokens.len().saturating_sub(1);
-        while start > 0
-            && tokens[start - 1]
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_lowercase())
-        {
-            start -= 1;
-        }
-        tokens[start..].join(" ")
-    };
-    disp(&last)
+    disp(&crate::util::author::split_person(name).surname)
 }
 
 fn is_single_brace_group(s: &str) -> bool {
