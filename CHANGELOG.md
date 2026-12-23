@@ -29,6 +29,7 @@
 - **Fix: organization authors are imported from Crossref**: authors without a family name were dropped.
 - **Fix: imported conference papers and chapters get a `booktitle`**: the venue was stored as `journal`, which BibTeX does not use for them.
 - **Fix: ISBN imports split names correctly**: `John Andrew Smith` was imported as `Andrew Smith, John`.
+- **Fix: a DOI with ten digits is not taken for an ISBN**: for example `10.2172/4074`.
 
 ### 0.72.1
 

@@ -17,6 +17,10 @@ impl IsbnFetcher {
     /// (e.g. `"9780374528379"`) or `None` if the input is not an ISBN.
     pub fn normalize(input: &str) -> Option<String> {
         // Keep only alphanumeric characters, convert to upper-case.
+        // A slash means a DOI or URL, which may contain as many digits.
+        if input.contains('/') {
+            return None;
+        }
         let s: String = input
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -534,5 +538,12 @@ mod tests {
             build_author_string(&book),
             "Smith, John Andrew and van Rossum, Guido"
         );
+    }
+
+    #[test]
+    fn test_dois_with_ten_digits_are_not_isbns() {
+        for doi in ["10.2172/4074", "10.2172/40741", "10.1000/978013468599"] {
+            assert_eq!(IsbnFetcher::normalize(doi), None, "{doi}");
+        }
     }
 }
