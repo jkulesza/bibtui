@@ -193,3 +193,8 @@ fn titlecase_sees_through_punctuation() {
     assert_eq!(title("mcnp: a code (openmc)"), "MCNP: a Code (OpenMC)");
     assert_eq!(title("tests (with mcnp) today"), "Tests (with MCNP) Today");
 }
+
+#[test]
+fn titlecase_ignored_words_may_contain_hyphens() {
+    assert_eq!(title("using tripoli-4 today"), "Using TRIPOLI-4 Today");
+}

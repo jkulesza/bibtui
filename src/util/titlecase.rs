@@ -199,6 +199,9 @@ fn titlecase_compound_word(
     if word[0].nested {
         return text(word);
     }
+    if let Some(canonical) = ignored_word(word, ignore_words) {
+        return canonical.clone();
+    }
     word.split(|t| t.c == '-' && !t.nested)
         .enumerate()
         .map(|(j, part)| {
