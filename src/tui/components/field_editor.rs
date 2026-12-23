@@ -554,12 +554,11 @@ impl FieldEditorState {
                 .unwrap_or(0);
             let new_pos = self.cursor + next;
             // In Normal mode, stop at the last character (don't move past end)
-            if self.editing_mode == EditingMode::Normal && new_pos >= self.value.len() {
-                // Allow only if new_pos is a valid char start (which it is)
-                self.cursor = new_pos.min(self.value.len().saturating_sub(1));
+            self.cursor = if self.editing_mode == EditingMode::Normal {
+                clamp_normal(new_pos, &self.value)
             } else {
-                self.cursor = new_pos;
-            }
+                new_pos
+            };
         }
     }
 
@@ -2407,5 +2406,18 @@ mod tests {
     #[test]
     fn test_collapse_newlines_no_newlines_unchanged() {
         assert_eq!(collapse_newlines("plain text  "), "plain text  ");
+    }
+
+    #[test]
+    fn cursor_right_at_a_multibyte_last_character_stays_on_it() {
+        for value in ["é", "caf\u{e9}", "a\u{4e2d}", "x\u{1f600}"] {
+            let mut ed = FieldEditorState::new("note", value);
+            let last = ed.cursor;
+            ed.cursor_right();
+            assert_eq!(ed.cursor, last, "{value}");
+            // Any of these used to panic on a cursor inside the character.
+            ed.delete();
+            ed.cursor_left();
+        }
     }
 }
