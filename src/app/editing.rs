@@ -736,6 +736,13 @@ impl App {
                     .entry("entrytype".to_string())
                     .or_insert_with(|| display_name.to_string());
                 let base_key = generate_citekey(&template, &gen_fields);
+                if base_key.is_empty() {
+                    self.status_message = Some(
+                        "Citation key not changed: the template gives an empty key for this entry"
+                            .to_string(),
+                    );
+                    return;
+                }
                 let new_key = self.unique_citekey(&base_key, key);
 
                 if new_key != *key {
@@ -855,7 +862,9 @@ impl App {
                 .entry("entrytype".into())
                 .or_insert_with(|| display_name.to_string());
             let base = generate_citekey(&template, &fields);
-            let new_key = if !reserved.contains(&base) {
+            let new_key = if base.is_empty() {
+                key.clone() // the fields the template uses are missing
+            } else if !reserved.contains(&base) {
                 base
             } else {
                 let next = next_suffix.entry(base.clone()).or_insert(2);

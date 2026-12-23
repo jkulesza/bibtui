@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::config::defaults::default_config;
+use pretty_assertions::assert_eq;
 
 /// An app on `bib` in its own directory, with save actions that would change
 /// keys or make backups turned off.
@@ -51,4 +52,21 @@ fn reverted_edit_of_an_entry_with_a_repeated_field_is_clean() {
     assert!(app.database.entries["k"].dirty);
     set_field(&mut app, "k", "title", "A");
     assert!(!app.database.entries["k"].dirty);
+}
+
+#[test]
+fn regenerating_never_produces_an_empty_key() {
+    // A template whose only token is missing from the entry.
+    let (mut app, _dir) = app_with(ONE, |c| {
+        c.citekey
+            .templates
+            .insert("article".into(), "[editor]".into());
+    });
+    app.handle_action(Action::RegenAllCitekeys);
+    assert_eq!(app.database.entries.keys().collect::<Vec<_>>(), ["k"]);
+    app.handle_action(Action::OpenDetail);
+    app.handle_action(Action::RegenCitekey);
+    assert_eq!(app.database.entries.keys().collect::<Vec<_>>(), ["k"]);
+    let message = app.status_message.clone().unwrap_or_default();
+    assert!(message.contains("empty"), "{message}");
 }
