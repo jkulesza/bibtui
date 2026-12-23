@@ -283,6 +283,15 @@ fn citation_authors_with_others() {
 // ── Exports ─────────────────────────────────────────────────────────────
 
 #[test]
+fn ris_values_stay_on_one_line() {
+    let db = db("@Article{k,\n  author = {Smith,\n   Jane},\n  title = {A long\n    title},\n  abstract = {One.\n\n  ER  - two},\n}\n");
+    assert_eq!(
+        export_ris(&db),
+        "TY  - JOUR\nID  - k\nAU  - Smith, Jane\nTI  - A long title\nAB  - One. ER - two\nER  - "
+    );
+}
+
+#[test]
 fn exported_page_ranges() {
     for (pages, start, end) in [
         ("10-1-10-9", "10-1", "10-9"),

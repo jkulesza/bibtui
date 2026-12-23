@@ -348,7 +348,10 @@ fn entry_to_ris(entry: &Entry) -> String {
     ];
     for (bib_key, ris_tag) in mappings {
         if let Some(val) = entry.fields.get(*bib_key) {
-            lines.push(format!("{}  - {}", ris_tag, strip_braces(val)));
+            // A RIS value is one line; a line break would start another tag.
+            let val = strip_braces(val);
+            let val = val.split_whitespace().collect::<Vec<_>>().join(" ");
+            lines.push(format!("{}  - {}", ris_tag, val));
         }
     }
 
