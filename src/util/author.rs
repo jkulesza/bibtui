@@ -156,6 +156,11 @@ fn is_suffix(word: &str) -> bool {
     )
 }
 
+/// Whether a name-list item is BibTeX's `others` ("et al."), not a name.
+pub fn is_others(name: &str) -> bool {
+    name.eq_ignore_ascii_case("others")
+}
+
 /// The last name of a single BibTeX author name, for display.
 fn last_name(author: &str) -> String {
     match literal_name(author) {
@@ -168,7 +173,7 @@ fn last_name(author: &str) -> String {
 ///
 /// - 1 author  → last name only
 /// - 2 authors → "Last1 and Last2"
-/// - 3+ authors → "Last1 et al."
+/// - 3+ authors, or any followed by `others` → "Last1 et al."
 pub fn abbreviate_authors(s: &str) -> String {
     if s.is_empty() {
         return String::new();
@@ -177,7 +182,7 @@ pub fn abbreviate_authors(s: &str) -> String {
     match names.len() {
         0 => String::new(),
         1 => last_name(names[0]),
-        2 => format!("{} and {}", last_name(names[0]), last_name(names[1])),
+        2 if !is_others(names[1]) => format!("{} and {}", last_name(names[0]), last_name(names[1])),
         _ => format!("{} et al.", last_name(names[0])),
     }
 }

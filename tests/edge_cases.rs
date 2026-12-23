@@ -126,3 +126,8 @@ fn list_authors_keep_particles_suffixes_and_braces_together() {
     // A name written entirely in lowercase has no particle.
     assert_eq!(abbreviate_authors("john smith"), "smith");
 }
+
+#[test]
+fn list_authors_show_others_as_et_al() {
+    assert_eq!(abbreviate_authors("Smith, J. and others"), "Smith et al.");
+}

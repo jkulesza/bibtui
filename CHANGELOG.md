@@ -11,6 +11,7 @@
 - **Fix: a repeated field uses its first value, as in BibTeX**: the last one won without notice. `:warnings` now lists repeats; the extra value is still dropped if the entry is changed and saved. The startup message says "field value problem(s)" instead of "@String reference problem(s)".
 - **Fix: names wrapped over lines are normalized correctly**: a line break inside a name was not seen as a space.
 - **Fix: the author column shows whole surnames**: `Guido van Rossum` showed as `Rossum`, `John Smith Jr.` as `Jr.`, and `Erd{\H o}s` was cut at the space.
+- **Fix: `and others` shows as "et al." in the author column**: it was shown as if it were a second author.
 
 ### 0.72.1
 
