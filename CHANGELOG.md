@@ -28,6 +28,7 @@
 - **Fix: RIS values stay on one line**: a line break inside a field was written out and could be read as another tag.
 - **Fix: organization authors are imported from Crossref**: authors without a family name were dropped.
 - **Fix: imported conference papers and chapters get a `booktitle`**: the venue was stored as `journal`, which BibTeX does not use for them.
+- **Fix: ISBN imports split names correctly**: `John Andrew Smith` was imported as `Andrew Smith, John`.
 
 ### 0.72.1
 

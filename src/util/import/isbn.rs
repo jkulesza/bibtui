@@ -184,14 +184,9 @@ fn build_author_string(book: &serde_json::Value) -> String {
         .filter_map(|a| a["name"].as_str())
         .map(|name| {
             // OpenLibrary gives "First Last"; try to convert to "Last, First" for BibTeX.
-            // Simple heuristic: last whitespace-delimited token is the family name.
-            // Handles compound surnames poorly, but is consistent with what Crossref does.
-            let parts: Vec<&str> = name.splitn(2, ' ').collect();
-            if parts.len() == 2 {
-                format!("{}, {}", parts[1], parts[0])
-            } else {
-                name.to_string()
-            }
+            // The family name is the last word plus any lowercase particles.
+            // Handles compound surnames poorly.
+            crate::util::author::normalize_author_names(name)
         })
         .collect::<Vec<_>>()
         .join(" and ")
@@ -527,5 +522,17 @@ mod tests {
         });
         let entry = parse_openlibrary_book(&book, "9780000000001").unwrap();
         assert!(!entry.fields.contains_key("edition"));
+    }
+
+    #[test]
+    fn test_build_author_family_name_is_the_last_word() {
+        let book = serde_json::json!({"authors": [
+            {"name": "John Andrew Smith"},
+            {"name": "Guido van Rossum"},
+        ]});
+        assert_eq!(
+            build_author_string(&book),
+            "Smith, John Andrew and van Rossum, Guido"
+        );
     }
 }
