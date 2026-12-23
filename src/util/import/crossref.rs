@@ -481,7 +481,10 @@ fn build_author_string(work: &serde_json::Value) -> String {
     authors
         .iter()
         .filter_map(|a| {
-            let family = a["family"].as_str()?;
+            let Some(family) = a["family"].as_str() else {
+                // An organization has only a name; braces keep it whole.
+                return a["name"].as_str().map(|name| format!("{{{name}}}"));
+            };
             let given = a["given"].as_str().unwrap_or("");
             Some(if given.is_empty() {
                 family.to_string()
@@ -1036,5 +1039,21 @@ mod tests {
     fn test_search_by_metadata_whitespace_title_and_author_returns_err() {
         let result = search_by_metadata("   ", "\t", "");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_parse_work_keeps_organization_authors() {
+        let work = serde_json::json!({
+            "type": "report",
+            "author": [
+                {"name": "Oak Ridge and Partners"},
+                {"family": "Smith", "given": "Jane"},
+            ],
+        });
+        let entry = parse_crossref_work(&work, "10.1/x").unwrap();
+        assert_eq!(
+            entry.fields["author"],
+            "{Oak Ridge and Partners} and Smith, Jane"
+        );
     }
 }

@@ -26,6 +26,7 @@
 - **Fix: exported page ranges are split correctly**: `10-1-10-9`, `100–115` and `100---115` gave wrong first and last pages.
 - **Fix: exports split names correctly**: `Forster, III, Robert Arthur` was exported with the given name `III, Robert Arthur`, and `van` in `Guido van Rossum` went into the given name.
 - **Fix: RIS values stay on one line**: a line break inside a field was written out and could be read as another tag.
+- **Fix: organization authors are imported from Crossref**: authors without a family name were dropped.
 
 ### 0.72.1
 
