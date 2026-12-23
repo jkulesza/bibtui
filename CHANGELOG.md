@@ -12,6 +12,7 @@
 - **Fix: names wrapped over lines are normalized correctly**: a line break inside a name was not seen as a space.
 - **Fix: the author column shows whole surnames**: `Guido van Rossum` showed as `Rossum`, `John Smith Jr.` as `Jr.`, and `Erd{\H o}s` was cut at the space.
 - **Fix: `and others` shows as "et al." in the author column**: it was shown as if it were a second author.
+- **Fix: duplicates are found whichever way round names are written**: `Guido van Rossum` and `van Rossum, Guido` counted as different authors.
 
 ### 0.72.1
 

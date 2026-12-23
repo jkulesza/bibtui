@@ -306,11 +306,7 @@ pub fn first_surname_in(names: &str) -> Option<String> {
     if let Some(literal) = crate::util::author::literal_name(first) {
         return alnum(literal);
     }
-    let surname = match first.split_once(',') {
-        Some((last, _)) => last.trim(),
-        None => first.split_whitespace().next_back().unwrap_or(first),
-    };
-    alnum(surname)
+    alnum(&crate::util::author::split_person(first).surname)
 }
 
 fn year_of(entry: &Entry) -> Option<String> {

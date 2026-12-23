@@ -2,6 +2,7 @@
 //! to panic, lose data, or give a wrong result without any warning.
 
 use bibtui::bib::citekey::generate_citekey;
+use bibtui::bib::dedup::first_surname_in;
 use bibtui::bib::model::Database;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use bibtui::bib::parser::{build_database, parse_bib_file};
@@ -130,4 +131,16 @@ fn list_authors_keep_particles_suffixes_and_braces_together() {
 #[test]
 fn list_authors_show_others_as_et_al() {
     assert_eq!(abbreviate_authors("Smith, J. and others"), "Smith et al.");
+}
+
+#[test]
+fn both_name_orders_give_the_same_duplicate_key() {
+    for (a, b) in [
+        ("Guido van Rossum", "van Rossum, Guido"),
+        (r"Paul Erd{\H o}s", r"Erd{\H o}s, Paul"),
+        ("John Smith Jr.", "Smith, Jr., John"),
+        ("john smith", "Smith, John"),
+    ] {
+        assert_eq!(first_surname_in(a), first_surname_in(b), "{a} / {b}");
+    }
 }
