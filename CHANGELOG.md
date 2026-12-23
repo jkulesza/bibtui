@@ -14,6 +14,7 @@
 - **Fix: `and others` shows as "et al." in the author column**: it was shown as if it were a second author.
 - **Fix: duplicates are found whichever way round names are written**: `Guido van Rossum` and `van Rossum, Guido` counted as different authors.
 - **Fix: title case leaves protected text alone**: it changed words in the middle of a brace group, formulas such as `$K_{eff}$`, and command names such as `\LaTeX`.
+- **Fix: title case handles words next to punctuation**: `(monte carlo)` became `(monte Carlo)` and `mcnp:` was not recognized as an ignored word.
 
 ### 0.72.1
 

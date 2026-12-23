@@ -1,7 +1,8 @@
 /// Convert `input` to English title case.
 ///
 /// - Words that case-insensitively match an entry in `ignore_words` are reproduced
-///   in the canonical form given in that list (e.g. "mcnp" → "MCNP").
+///   in the canonical form given in that list (e.g. "mcnp" → "MCNP"), also with
+///   punctuation around them ("(mcnp):" → "(MCNP):").
 /// - Text in braces (BibTeX case protection), math (`$...$`) and LaTeX command
 ///   names are never changed. A special character such as `{\"O}` is a letter of
 ///   its word, as in BibTeX.
@@ -216,32 +217,44 @@ fn titlecase_word(
     ignore_words: &[String],
     stop_words: &[String],
 ) -> String {
-    let Some(first) = word.first() else {
-        return String::new();
+    // Punctuation such as an opening parenthesis is not part of the word.
+    let is_word_char = |t: &TitleChar| t.c.is_alphanumeric() || t.protected || t.c == '{';
+    let Some(start) = word.iter().position(is_word_char) else {
+        return text(word);
     };
     // Pass through words that begin with protected text unchanged.
-    if first.c == '{' || (first.protected && first.c != '\\') {
+    if word[start].c == '{' || (word[start].protected && word[start].c != '\\') {
         return text(word);
     }
+    let end = word.iter().rposition(is_word_char).unwrap_or(start) + 1;
+    let (before, rest) = word.split_at(start);
+    let (core, after) = rest.split_at(end - start);
 
     // Check ignore list — case-insensitive lookup, return canonical form.
-    if let Some(canonical) = ignored_word(word, ignore_words) {
-        return canonical.clone();
+    if let Some(canonical) = ignored_word(rest, ignore_words) {
+        return text(before) + canonical;
+    }
+    if let Some(canonical) = ignored_word(core, ignore_words) {
+        return text(before) + canonical + &text(after);
     }
 
     // Lowercase stop words (unless at a boundary).
-    let lower = text(word).to_lowercase();
+    let lower = text(rest).to_lowercase();
     if !force_cap && stop_words.iter().any(|sw| sw.to_lowercase() == lower) {
-        return lower;
+        return text(before) + &lower;
     }
 
-    // Capitalize: first letter upper, remainder lower.
-    let mut out = String::new();
-    for (i, t) in word.iter().enumerate() {
+    // Capitalize: first letter upper, remainder lower. After a command that
+    // is not an accent (`\LaTeX`) there is no first letter to capitalize.
+    let mut out = text(before);
+    let mut first = true;
+    for t in rest {
         if t.protected {
             out.push(t.c);
-        } else if i == 0 {
+            first &= !t.c.is_alphabetic();
+        } else if first && t.c.is_alphanumeric() {
             out.extend(t.c.to_uppercase());
+            first = false;
         } else {
             out.extend(t.c.to_lowercase());
         }

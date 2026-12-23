@@ -186,3 +186,10 @@ fn titlecase_still_converts_accented_letters() {
     assert_eq!(title("SCH\\\"{O}N RESULTS"), "Sch\\\"{o}n Results");
     assert_eq!(title("S{\\O}REN RESULTS"), "S{\\o}ren Results");
 }
+
+#[test]
+fn titlecase_sees_through_punctuation() {
+    assert_eq!(title("methods (monte carlo)"), "Methods (Monte Carlo)");
+    assert_eq!(title("mcnp: a code (openmc)"), "MCNP: a Code (OpenMC)");
+    assert_eq!(title("tests (with mcnp) today"), "Tests (with MCNP) Today");
+}
