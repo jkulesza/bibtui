@@ -219,3 +219,8 @@ fn latex_display_math() {
 fn latex_escaped_dollar_is_not_math() {
     assert_eq!(render_latex(r"costs \$5 or \$6"), "costs $5 or $6");
 }
+
+#[test]
+fn latex_escaped_symbols() {
+    assert_eq!(render_latex(r"50\% of a\_b \#1 R\&D"), "50% of a_b #1 R&D");
+}

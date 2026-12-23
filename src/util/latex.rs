@@ -10,8 +10,12 @@ pub fn render_latex(s: &str) -> String {
     let s = render_math_mode(&s);
     let s = render_script_commands(&s);
     let s = render_text_commands(&s);
-    // Escaped ampersand → bare ampersand
-    let s = s.replace("\\&", "&");
+    // Escaped symbols → bare symbols (`\$` is handled with math mode)
+    let s = s
+        .replace("\\&", "&")
+        .replace("\\%", "%")
+        .replace("\\_", "_")
+        .replace("\\#", "#");
     // Non-breaking tilde → regular space
     s.replace('~', " ")
 }

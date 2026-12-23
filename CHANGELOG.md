@@ -19,6 +19,7 @@
 - **Fix: `\left` in math no longer shows as `≤ft`**: commands that start with the name of another command were partly replaced.
 - **Fix: display math shows no stray `$`**: `$$\alpha$$` left a dollar sign behind.
 - **Fix: `\$` is shown as a dollar sign**: text between two of them was rendered as math.
+- **Fix: `\%`, `\_` and `\#` are shown without the backslash**: only `\&` was.
 
 ### 0.72.1
 
