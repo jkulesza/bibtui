@@ -17,6 +17,7 @@
 - **Fix: title case handles words next to punctuation**: `(monte carlo)` became `(monte Carlo)` and `mcnp:` was not recognized as an ignored word.
 - **Fix: title-case ignore words may contain hyphens**: an entry such as `TRIPOLI-4` never matched.
 - **Fix: `\left` in math no longer shows as `≤ft`**: commands that start with the name of another command were partly replaced.
+- **Fix: display math shows no stray `$`**: `$$\alpha$$` left a dollar sign behind.
 
 ### 0.72.1
 

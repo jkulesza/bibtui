@@ -208,3 +208,9 @@ fn latex_commands_match_whole_names() {
     assert_eq!(render_latex(r"$a \geqslant b \leq c$"), "a ≥ b ≤ c");
     assert_eq!(render_latex(r"$\leftarrow\infty$"), "←∞");
 }
+
+#[test]
+fn latex_display_math() {
+    assert_eq!(render_latex(r"$$\alpha$$ rays"), "α rays");
+    assert_eq!(render_latex(r"$\alpha$$\beta$"), "αβ");
+}

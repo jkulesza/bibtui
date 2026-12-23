@@ -322,15 +322,15 @@ fn render_math_mode(s: &str) -> String {
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '$' {
-            // Consume optional second `$` (display math — treat same as inline)
-            if chars.peek() == Some(&'$') {
-                chars.next();
-            }
+            // Display math (`$$...$$`) is treated the same as inline.
+            let display = chars.next_if_eq(&'$').is_some();
             let mut math = String::new();
             let mut closed = false;
-            for mc in chars.by_ref() {
+            while let Some(mc) = chars.next() {
                 if mc == '$' {
-                    // Consume trailing `$` for display math
+                    if display {
+                        chars.next_if_eq(&'$');
+                    }
                     closed = true;
                     break;
                 }
@@ -339,7 +339,7 @@ fn render_math_mode(s: &str) -> String {
             if closed {
                 result.push_str(&render_math_content(&math));
             } else {
-                result.push('$');
+                result.push_str(if display { "$$" } else { "$" });
                 result.push_str(&math);
             }
         } else {
@@ -860,15 +860,7 @@ mod tests {
 
     #[test]
     fn test_display_math() {
-        // $$...$$ display math: the second opening $ is consumed (line 208).
-        // The inner content is rendered; the trailing $ from $$-closing is a known
-        // edge case of the simple parser.
-        let result = render_latex("$$\\alpha$$");
-        assert!(
-            result.contains('α'),
-            "expected alpha symbol, got: {}",
-            result
-        );
+        assert_eq!(render_latex("$$\\alpha$$"), "α");
     }
 
     #[test]
