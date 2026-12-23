@@ -336,7 +336,10 @@ fn terminate(s: &mut String) {
 /// Format a raw BibTeX name list. A brace-protected name (an organization)
 /// is shown whole rather than reduced to initials and a surname.
 fn format_authors_ieee(raw: &str) -> String {
-    let authors = crate::util::author::split_name_list(raw);
+    let mut authors = crate::util::author::split_name_list(raw);
+    let listed = authors.len();
+    authors.retain(|a| !crate::util::author::is_others(a));
+    let has_others = authors.len() < listed;
     let one = |a: &str| match crate::util::author::literal_name(a) {
         Some(literal) => disp(literal),
         None => format_single_ieee(a),
@@ -347,6 +350,11 @@ fn format_authors_ieee(raw: &str) -> String {
     }
 
     let fmt: Vec<String> = authors.iter().map(|a| one(a)).collect();
+
+    if has_others && !fmt.is_empty() {
+        let comma = if fmt.len() > 1 { "," } else { "" };
+        return format!("{}{comma} et al.", fmt.join(", "));
+    }
 
     match fmt.len() {
         0 => String::new(),

@@ -268,3 +268,13 @@ fn citation_authors_with_particles() {
     assert_eq!(cite("van Rossum, Guido"), "G. van Rossum.");
     assert_eq!(cite(r"Paul Erd{\H o}s"), "P. Erdős.");
 }
+
+#[test]
+fn citation_authors_with_others() {
+    let cite = |a: &str| format_citation(&article(&[("author", a)]), "IEEEtranN");
+    assert_eq!(cite("Smith, J. and others"), "J. Smith et al.");
+    assert_eq!(
+        cite("A. Bee and C. Dee and others"),
+        "A. Bee, C. Dee, et al."
+    );
+}
