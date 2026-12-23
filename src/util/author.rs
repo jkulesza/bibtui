@@ -159,7 +159,7 @@ fn tokenize_name(name: &str) -> Vec<String> {
                 depth = depth.saturating_sub(1);
                 current.push(ch);
             }
-            ' ' | '\t' if depth == 0 => {
+            c if depth == 0 && c.is_whitespace() => {
                 if !current.is_empty() {
                     tokens.push(current.clone());
                     current.clear();

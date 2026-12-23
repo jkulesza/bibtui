@@ -5,6 +5,7 @@ use bibtui::bib::citekey::generate_citekey;
 use bibtui::bib::model::Database;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use bibtui::bib::parser::{build_database, parse_bib_file};
+use bibtui::util::author::normalize_author_names;
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
@@ -104,4 +105,14 @@ fn repeated_field_keeps_the_first_like_bibtex_and_warns() {
     let warning = &db.value_warnings[0];
     assert_eq!(warning.line, 1);
     assert!(warning.message.contains("title"), "{}", warning.message);
+}
+
+// ── Names ───────────────────────────────────────────────────────────────
+
+#[test]
+fn normalize_names_wrapped_over_lines() {
+    assert_eq!(
+        normalize_author_names("John\n  Smith and\n  Jane\tDoe"),
+        "Smith, John and Doe, Jane"
+    );
 }
