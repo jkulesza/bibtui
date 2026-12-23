@@ -16,6 +16,7 @@
 - **Fix: title case leaves protected text alone**: it changed words in the middle of a brace group, formulas such as `$K_{eff}$`, and command names such as `\LaTeX`.
 - **Fix: title case handles words next to punctuation**: `(monte carlo)` became `(monte Carlo)` and `mcnp:` was not recognized as an ignored word.
 - **Fix: title-case ignore words may contain hyphens**: an entry such as `TRIPOLI-4` never matched.
+- **Fix: `\left` in math no longer shows as `≤ft`**: commands that start with the name of another command were partly replaced.
 
 ### 0.72.1
 

@@ -7,6 +7,7 @@ use bibtui::bib::model::Database;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::author::{abbreviate_authors, normalize_author_names};
+use bibtui::util::latex::render_latex;
 use bibtui::util::open::{parse_file_field, serialize_file_field};
 use bibtui::util::titlecase::apply_titlecase;
 use indexmap::IndexMap;
@@ -197,4 +198,13 @@ fn titlecase_sees_through_punctuation() {
 #[test]
 fn titlecase_ignored_words_may_contain_hyphens() {
     assert_eq!(title("using tripoli-4 today"), "Using TRIPOLI-4 Today");
+}
+
+// ── LaTeX display ───────────────────────────────────────────────────────
+
+#[test]
+fn latex_commands_match_whole_names() {
+    assert_eq!(render_latex(r"$\left(x\right)$"), "(x)");
+    assert_eq!(render_latex(r"$a \geqslant b \leq c$"), "a ≥ b ≤ c");
+    assert_eq!(render_latex(r"$\leftarrow\infty$"), "←∞");
 }

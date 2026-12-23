@@ -349,11 +349,28 @@ fn render_math_mode(s: &str) -> String {
     result
 }
 
+/// Replace the command `from` with `to`, but not where it is only the start
+/// of a longer command name (`\le` in `\left`).
+fn replace_command(s: &str, from: &str, to: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find(from) {
+        let after = &rest[pos + from.len()..];
+        let is_prefix = from.ends_with(|c: char| c.is_ascii_alphabetic())
+            && after.starts_with(|c: char| c.is_ascii_alphabetic());
+        result.push_str(&rest[..pos]);
+        result.push_str(if is_prefix { from } else { to });
+        rest = after;
+    }
+    result.push_str(rest);
+    result
+}
+
 fn render_math_content(s: &str) -> String {
     let mut result = s.to_string();
     // Replace known math symbol commands
     for (from, to) in MATH_SYMBOLS {
-        result = result.replace(from, to);
+        result = replace_command(&result, from, to);
     }
     // Super- and subscripts
     result = render_superscripts(&result);
@@ -493,6 +510,9 @@ fn apply_scripts(s: &str, trigger: char, map: &[(char, char)]) -> String {
 /// IMPORTANT: longer patterns that are prefixes of shorter ones must appear FIRST
 /// so that string replacement doesn't consume their prefix prematurely.
 static MATH_SYMBOLS: &[(&str, &str)] = &[
+    // ── Delimiter sizing — draws nothing itself ───────────────────────────────
+    ("\\left", ""),
+    ("\\right", ""),
     // ── Number sets (longest, first) ──────────────────────────────────────────
     ("\\mathbb{R}", "ℝ"),
     ("\\mathbb{N}", "ℕ"),
@@ -562,6 +582,8 @@ static MATH_SYMBOLS: &[(&str, &str)] = &[
     ("\\neq", "≠"),
     ("\\neg", "¬"), // \\neq and \\neg before \\ne
     ("\\ne", "≠"),
+    ("\\leqslant", "≤"),
+    ("\\geqslant", "≥"),
     ("\\leq", "≤"),
     ("\\geq", "≥"),
     ("\\ell", "ℓ"), // \\leq/\\geq/\\ell before \\le/\\ge
