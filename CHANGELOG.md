@@ -27,6 +27,7 @@
 - **Fix: exports split names correctly**: `Forster, III, Robert Arthur` was exported with the given name `III, Robert Arthur`, and `van` in `Guido van Rossum` went into the given name.
 - **Fix: RIS values stay on one line**: a line break inside a field was written out and could be read as another tag.
 - **Fix: organization authors are imported from Crossref**: authors without a family name were dropped.
+- **Fix: imported conference papers and chapters get a `booktitle`**: the venue was stored as `journal`, which BibTeX does not use for them.
 
 ### 0.72.1
 

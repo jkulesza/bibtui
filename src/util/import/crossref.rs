@@ -407,7 +407,13 @@ fn parse_crossref_work(work: &serde_json::Value, doi: &str) -> Result<ImportedEn
         .and_then(|v| v.as_str())
     {
         if !container.is_empty() {
-            fields.insert("journal".to_string(), container.to_string());
+            // The venue of a paper or chapter is a book, not a journal.
+            let field = match crossref_type_to_bibtex(work["type"].as_str().unwrap_or("")).as_str()
+            {
+                "inproceedings" | "inbook" => "booktitle",
+                _ => "journal",
+            };
+            fields.insert(field.to_string(), container.to_string());
         }
     }
 
@@ -1055,5 +1061,15 @@ mod tests {
             entry.fields["author"],
             "{Oak Ridge and Partners} and Smith, Jane"
         );
+    }
+
+    #[test]
+    fn test_parse_work_container_of_a_part_is_its_booktitle() {
+        for kind in ["proceedings-article", "book-chapter"] {
+            let work = serde_json::json!({"type": kind, "container-title": ["Proc. X"]});
+            let entry = parse_crossref_work(&work, "10.1/x").unwrap();
+            assert_eq!(entry.fields["booktitle"], "Proc. X", "{kind}");
+            assert!(!entry.fields.contains_key("journal"), "{kind}");
+        }
     }
 }
