@@ -1,8 +1,17 @@
 //! Edge cases found by reviewing the code for correctness: inputs that used
 //! to panic, lose data, or give a wrong result without any warning.
 
+use bibtui::bib::citekey::generate_citekey;
 use bibtui::bib::normalize::{escape_underscores, normalize_date, ordinals_to_superscript};
+use indexmap::IndexMap;
 use pretty_assertions::assert_eq;
+
+fn fields(pairs: &[(&str, &str)]) -> IndexMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
 
 // ── Save actions ────────────────────────────────────────────────────────
 
@@ -40,4 +49,14 @@ fn escape_underscores_leaves_display_math_alone() {
     assert_eq!(escape_underscores("$$k_{eff}$$ a_b"), r"$$k_{eff}$$ a\_b");
     // Two adjacent inline formulas are not display math.
     assert_eq!(escape_underscores("$a_1$$b_2$ c_d"), r"$a_1$$b_2$ c\_d");
+}
+
+// ── Citation keys ───────────────────────────────────────────────────────
+
+#[test]
+fn auth_ini_with_more_authors_than_characters() {
+    let f = fields(&[("author", "Aa, X and Bb, X and Cc, X and Dd, X")]);
+    assert_eq!(generate_citekey("[authIni2]", &f), "AB");
+    assert_eq!(generate_citekey("[authIni0]", &f), "");
+    assert_eq!(generate_citekey("[authIni6]", &f), "AaBbCD");
 }

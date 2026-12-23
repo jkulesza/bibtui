@@ -5,6 +5,7 @@
 - **Fix: the ordinals save action no longer crashes on text like `10–20`**: it looked at the two bytes after a number, which panicked when they split a multibyte character such as an en dash or a degree sign.
 - **Fix: dates without a four-digit year are left alone**: the date save action turned `3/20` into `0020-03` and `12.5.99` into `0099-05-12`.
 - **Fix: underscores in `$$...$$` are not escaped**: the underscore save action treated display math as ordinary text.
+- **Fix: `[authIniN]` works with more than N authors**: the leftover-character count underflowed and gave wrong keys.
 
 ### 0.72.1
 
