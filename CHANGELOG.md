@@ -31,6 +31,7 @@
 - **Fix: ISBN imports split names correctly**: `John Andrew Smith` was imported as `Andrew Smith, John`.
 - **Fix: a DOI with ten digits is not taken for an ISBN**: for example `10.2172/4074`.
 - **Fix: DOIs containing parentheses are read from PDFs**: `10.1016/S0029-5493(98)00123-4` was cut at the parenthesis.
+- **Fix: Taylor & Francis links with `#...?...` import**: the part after `#` was kept in the DOI.
 
 ### 0.72.1
 

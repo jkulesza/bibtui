@@ -29,10 +29,7 @@ impl TandFOnlineFetcher {
                 // DOI starts with 10.
                 if after.starts_with("10.") {
                     // Strip query string or fragment
-                    let end = after
-                        .find('?')
-                        .or_else(|| after.find('#'))
-                        .unwrap_or(after.len());
+                    let end = after.find(['?', '#']).unwrap_or(after.len());
                     return Some(after[..end].to_string());
                 }
             }
@@ -247,5 +244,16 @@ mod tests {
                 Some("10.1234/test")
             );
         }
+    }
+
+    #[test]
+    fn test_doi_from_url_fragment_before_question_mark() {
+        assert_eq!(
+            TandFOnlineFetcher::doi_from_url(
+                "https://www.tandfonline.com/doi/full/10.1080/1.2#abs?x=1"
+            )
+            .as_deref(),
+            Some("10.1080/1.2")
+        );
     }
 }
