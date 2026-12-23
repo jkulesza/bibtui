@@ -2681,7 +2681,7 @@ impl App {
     }
 
     fn import_settings(&mut self, path: &str) {
-        match std::fs::read_to_string(path) {
+        match std::fs::read_to_string(expand_tilde(path)) {
             Ok(contents) => {
                 match serde_yaml::from_str::<crate::config::schema::Config>(&contents) {
                     Ok(mut cfg) => {

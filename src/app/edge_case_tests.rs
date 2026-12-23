@@ -103,3 +103,15 @@ fn a_file_linked_twice_does_not_block_saving() {
         assert!(path.exists(), "{}", path.display());
     }
 }
+
+#[test]
+fn settings_import_expands_the_home_directory() {
+    // Path completion offers `~/…`, so the import must accept it.
+    let Some(home) = dirs::home_dir() else { return };
+    let (mut app, dir) = app_with(ONE, |_| {});
+    let file = dir.path().join("settings.yaml");
+    std::fs::write(&file, "general:\n  yank_format: bibtex\n").unwrap();
+    let relative = crate::util::open::make_relative(&home, &file);
+    app.import_settings(&format!("~/{}", relative.display()));
+    assert_eq!(app.config.general.yank_format, "bibtex");
+}
