@@ -28,8 +28,9 @@ jobs:
 
   # ── Build ─────────────────────────────────────────────────────────────────────
   # Produces stripped release binaries for all platforms via a matrix.
-  # macOS builds (both architectures) run on the same macos-latest (Apple
-  # Silicon) runner using cross-compilation for Intel.
+  # macOS gets one universal binary for Apple Silicon and Intel, built by one
+  # job on macos-latest (Apple Silicon), cross-compiling for Intel. macOS
+  # runners can be scarce, and a release needs every job to get one.
   # Windows uses the native MSVC toolchain on a windows-latest runner.
 
   build:
@@ -49,15 +50,10 @@ jobs:
             binary: bibtui
             archive: tar
 
-          - platform: macos-aarch64
+          # `target` only names the directory the universal binary goes in.
+          - platform: macos-universal
             os: macos-latest
-            target: aarch64-apple-darwin
-            binary: bibtui
-            archive: tar
-
-          - platform: macos-x86_64
-            os: macos-latest
-            target: x86_64-apple-darwin
+            target: universal-apple-darwin
             binary: bibtui
             archive: tar
 
@@ -72,7 +68,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.platform == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -83,7 +79,19 @@ jobs:
         run: sudo apt-get install -y musl-tools
 
       - name: Build
+        if: matrix.platform != 'macos-universal'
         run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Build universal binary (macOS)
+        if: matrix.platform == 'macos-universal'
+        run: |
+          cargo build --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p target/${{ matrix.target }}/release
+          lipo -create \
+            target/aarch64-apple-darwin/release/${{ matrix.binary }} \
+            target/x86_64-apple-darwin/release/${{ matrix.binary }} \
+            -output target/${{ matrix.target }}/release/${{ matrix.binary }}
+          lipo target/${{ matrix.target }}/release/${{ matrix.binary }} -verify_arch arm64 x86_64
 
       - name: Strip binary (Unix)
         if: matrix.os != 'windows-latest'
@@ -256,8 +264,7 @@ jobs:
           |------------------------|--------------------------------------------------|
           | Linux x86-64 (static)  | \`bibtui-${TAG}-linux-x86_64.tar.gz\`            |
           | Linux x86-64 (RPM)     | \`bibtui-${TAG}-linux-x86_64.rpm\`               |
-          | macOS Apple Silicon    | \`bibtui-${TAG}-macos-aarch64.tar.gz\`           |
-          | macOS Intel            | \`bibtui-${TAG}-macos-x86_64.tar.gz\`            |
+          | macOS (Apple Silicon and Intel) | \`bibtui-${TAG}-macos-universal.tar.gz\` |
           | Windows x86-64         | \`bibtui-${TAG}-windows-x86_64.zip\`             |
 
           **Linux / macOS** — extract and place on your \`\$PATH\`:

@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+- **One macOS download**: releases now have a single universal binary for Apple Silicon and Intel, `bibtui-<version>-macos-universal.tar.gz`, instead of one archive for each. Building both in one job also means a release waits for one macOS runner rather than two; 0.72.2 was held up when GitHub could not supply the second.
+
 ### 0.72.2
 
 - **Fix: the ordinals save action no longer crashes on text like `10–20`**: it looked at the two bytes after a number, which panicked when they split a multibyte character such as an en dash or a degree sign.
