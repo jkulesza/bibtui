@@ -5,7 +5,6 @@ edition = "2021"
 rust-version = "1.88"
 description = "A terminal UI BibTeX manager"
 license = "BSD-3-Clause"
-homepage = "https://github.com/jkulesza/bibtui"
 repository = "https://github.com/jkulesza/bibtui"
 
 [dependencies]
