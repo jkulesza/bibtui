@@ -2615,6 +2615,7 @@ fn import_request_carries_the_query_and_pdf_settings() {
     let (mut app, dir) = review_app(BACKGROUND_BIB);
     let tasks = super::tasks::ManualTasks::install(&mut app);
     app.config.import.max_pdf_size_mb = 3;
+    app.config.import.unpaywall_email = "me@uni.edu".into();
     app.spawn_import("10.1000/xyz".into());
     assert_eq!(status(&app), "Fetching…");
     assert_eq!(
@@ -2623,6 +2624,7 @@ fn import_request_carries_the_query_and_pdf_settings() {
             query: "10.1000/xyz".into(),
             pdf_dir: dir.path().to_path_buf(),
             max_pdf_bytes: 3 * 1024 * 1024,
+            unpaywall_email: "me@uni.edu".into(),
         }]
     );
 }

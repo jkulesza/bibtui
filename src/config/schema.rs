@@ -115,12 +115,16 @@ impl DuplicatesConfig {
 pub struct ImportConfig {
     /// Maximum PDF download size in MiB. Existing files are never overwritten.
     pub max_pdf_size_mb: u64,
+    /// Address sent to Unpaywall, which refuses requests without a real one,
+    /// when looking for open-access PDFs. Empty: Unpaywall is not asked.
+    pub unpaywall_email: String,
 }
 
 impl Default for ImportConfig {
     fn default() -> Self {
         Self {
             max_pdf_size_mb: 100,
+            unpaywall_email: String::new(),
         }
     }
 }

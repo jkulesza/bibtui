@@ -19,6 +19,8 @@ pub struct ImportRequest {
     pub pdf_dir: PathBuf,
     /// Largest PDF to download (`import.max_pdf_size_mb`).
     pub max_pdf_bytes: u64,
+    /// Address for open-access lookups (`import.unpaywall_email`), or empty.
+    pub unpaywall_email: String,
 }
 
 /// A metadata DOI search (`w` on an entry without a DOI).
@@ -63,7 +65,8 @@ impl BackgroundTasks for ThreadTasks {
 #[cfg_attr(test, allow(dead_code))]
 fn run_import(request: &ImportRequest) -> ImportResult {
     let http = crate::util::import::http::HttpClient::new()?;
-    let mut entry = crate::util::import::pipeline::run_with(&request.query, &http)?;
+    let mut entry =
+        crate::util::import::pipeline::run_with(&request.query, &request.unpaywall_email, &http)?;
     if entry.pdf_path.is_none() && !entry.pdf_urls.is_empty() {
         let doi = entry
             .fields

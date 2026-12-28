@@ -146,6 +146,7 @@ impl App {
                 query: doi_or_url,
                 pdf_dir: bib_dir,
                 max_pdf_bytes,
+                unpaywall_email: self.config.import.unpaywall_email.clone(),
             },
             tx,
         );

@@ -263,3 +263,6 @@ field_groups:
 # identical earlier download is reused, otherwise the new file gets a _2, _3, ... suffix.
 import:
   max_pdf_size_mb: 100
+  # Your email address, to look for open-access PDFs on Unpaywall. It requires a
+  # real address and gets it with each lookup. Empty: Unpaywall is not used.
+  unpaywall_email: ""

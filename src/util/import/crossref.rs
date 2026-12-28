@@ -357,7 +357,7 @@ pub fn search_by_metadata_with(
 
 /// Minimal percent-encoding for URL query parameter values.
 /// Encodes spaces as `+` and escapes characters not safe in query strings.
-fn urlencoding_simple(s: &str) -> String {
+pub(super) fn urlencoding_simple(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 2);
     for b in s.bytes() {
         match b {
