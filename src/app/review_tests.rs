@@ -777,7 +777,7 @@ fn key_releases_do_not_dispatch_or_advance_command_history() {
     let (mut app, _dir) = review_app("@Misc{A}\n@Misc{B}\n");
     let press = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
     app.user_bindings
-        .push((InputMode::Normal, press, Action::DeleteEntry));
+        .push((InputMode::Normal, press, Some(Action::DeleteEntry)));
     for kind in [KeyEventKind::Release, KeyEventKind::Repeat] {
         app.handle_event(Event::Key(KeyEvent { kind, ..press }));
         assert!(app.dialog_state.is_none());

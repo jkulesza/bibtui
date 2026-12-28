@@ -473,7 +473,15 @@ fn map_citation_preview_key(key: KeyEvent, last_key: Option<char>) -> Option<Act
 ///
 /// Returns `None` for unrecognised specs.
 pub fn parse_key_spec(spec: &str) -> Option<(KeyCode, KeyModifiers)> {
-    let spec = spec.trim().to_lowercase();
+    // Case matters only for a letter on its own: `G` is not `g`.
+    let typed = spec.trim();
+    if typed.chars().count() == 1 {
+        return typed.chars().next().map(|c| {
+            // Terminals report capitals with Shift; KeyEvent equality expects it.
+            (KeyCode::Char(c), KeyModifiers::NONE)
+        });
+    }
+    let spec = typed.to_lowercase();
 
     // ctrl- prefix
     if let Some(rest) = spec.strip_prefix("ctrl-") {
@@ -696,25 +704,25 @@ fn mode_from_name(name: &str) -> Option<InputMode> {
     }
 }
 
-/// Build a flat list of `(InputMode, KeyEvent, Action)` from the config's
-/// keybindings map.  Invalid entries are silently skipped.
+/// A key bound in the config, with `None` for one bound to `"None"`: it does
+/// nothing, not even what it does by default.
+pub type UserBinding = (InputMode, KeyEvent, Option<Action>);
+
+/// Build a flat list of [`UserBinding`]s from the config's keybindings map.
+/// Invalid entries are silently skipped.
 pub fn build_user_bindings(
     config: &indexmap::IndexMap<String, indexmap::IndexMap<String, String>>,
-) -> Vec<(InputMode, KeyEvent, Action)> {
+) -> Vec<UserBinding> {
     let mut result = Vec::new();
     for (mode_name, bindings) in config {
         let Some(mode) = mode_from_name(mode_name) else {
             continue;
         };
         for (key_spec, action_name) in bindings {
-            // "None" is the intentional-unbind sentinel — skip (caller checks
-            // user_bindings first, so an absent entry falls through to defaults).
-            if action_name == "None" {
+            let action = action_from_name(action_name);
+            if action.is_none() && action_name != "None" {
                 continue;
             }
-            let Some(action) = action_from_name(action_name) else {
-                continue;
-            };
             let Some((code, mods)) = parse_key_spec(key_spec) else {
                 continue;
             };
@@ -3473,14 +3481,14 @@ mod tests {
     }
 
     #[test]
-    fn test_build_user_bindings_skips_none_sentinel() {
+    fn test_build_user_bindings_keeps_none_as_unbound() {
         use indexmap::IndexMap;
         let mut mode_map: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
         let mut bindings: IndexMap<String, String> = IndexMap::new();
         bindings.insert("j".to_string(), "None".to_string()); // intentional unbind
         mode_map.insert("normal".to_string(), bindings);
         let result = build_user_bindings(&mode_map);
-        assert!(result.is_empty(), "None sentinel should be skipped");
+        assert_eq!(result, [(InputMode::Normal, key(KeyCode::Char('j')), None)]);
     }
 
     #[test]

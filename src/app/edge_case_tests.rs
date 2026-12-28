@@ -483,3 +483,25 @@ fn a_completed_key_sequence_is_not_part_of_the_next() {
     press(&mut app, "0dwdtg");
     assert_eq!(app.field_editor_state.as_ref().unwrap().value, "ghi");
 }
+
+#[test]
+fn keys_can_be_unbound_and_capitals_bound() {
+    let bib = "@Misc{a,\n  title = {A},\n}\n@Misc{b,\n  title = {B},\n}\n";
+    let (mut app, _dir) = app_with(bib, |c| {
+        let bindings = [("j", "None"), ("G", "AddEntry")];
+        c.keybindings.insert(
+            "normal".into(),
+            bindings.map(|(k, a)| (k.into(), a.into())).into(),
+        );
+    });
+    press(&mut app, "j");
+    assert_eq!(app.entry_list_state.selected(), 0);
+    press(&mut app, "g");
+    assert_eq!(app.mode, InputMode::Normal);
+    // A terminal may or may not report Shift with a capital letter.
+    for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+        app.handle_key(KeyEvent::new(KeyCode::Char('G'), modifiers));
+        assert_eq!(app.mode, InputMode::Dialog);
+        app.handle_action(Action::DialogCancel);
+    }
+}

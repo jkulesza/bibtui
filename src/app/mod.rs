@@ -34,7 +34,7 @@ use crate::tui::components::search_bar::SearchBarState;
 use crate::tui::components::settings::{SettingValue, SettingsState};
 use crate::tui::components::validate_results::{ValidateResultsState, Violation};
 use crate::tui::event::poll_event;
-use crate::tui::keybindings::{build_user_bindings, is_ctrl_key, map_key, InputMode};
+use crate::tui::keybindings::{build_user_bindings, is_ctrl_key, map_key, InputMode, UserBinding};
 use crate::tui::screens::edit_screen::render_edit_screen;
 use crate::tui::screens::main_screen::{render_main_screen, Focus};
 use crate::tui::screens::settings_screen::render_settings_screen;
@@ -176,7 +176,7 @@ pub struct App {
 
     /// Compiled user keybinding overrides from config.  Checked before
     /// built-in defaults in `handle_key`.
-    user_bindings: Vec<(InputMode, KeyEvent, Action)>,
+    user_bindings: Vec<UserBinding>,
 
     save_io: Box<dyn crate::util::persistence::SaveIo>,
     saved_contents: Option<Vec<u8>>,
@@ -608,7 +608,9 @@ impl App {
             .find(|(m, k, _)| *m == current_mode && *k == key)
             .map(|(_, _, a)| a.clone())
         {
-            self.dispatch_key_action(action, repeat);
+            if let Some(action) = action {
+                self.dispatch_key_action(action, repeat);
+            }
             return;
         }
 
