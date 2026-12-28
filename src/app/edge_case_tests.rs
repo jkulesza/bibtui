@@ -698,3 +698,20 @@ fn a_windows_1252_file_opens_and_is_saved_as_utf8() {
     assert!(text.starts_with("% Encoding: UTF-8\n"), "{text}");
     assert!(text.contains(r#"{M{\"u}ller}"#), "{text}");
 }
+
+#[test]
+fn unsaved_changes_are_kept_when_the_session_is_interrupted() {
+    let (mut app, _dir) = app_with(ONE, |_| {});
+    assert!(app.write_recovery_file().is_none());
+    set_field(&mut app, "k", "title", "Changed");
+    app.dirty = true;
+    let first = app.write_recovery_file().unwrap().unwrap();
+    let second = app.write_recovery_file().unwrap().unwrap();
+    assert!(first.ends_with("lib.bib.recovered"));
+    assert!(second.ends_with("lib.bib.recovered-2"));
+    assert!(std::fs::read_to_string(&first).unwrap().contains("Changed"));
+    assert_eq!(on_disk(&app), ONE);
+    let reopened = App::new(app.bib_path.clone(), default_config()).unwrap();
+    let message = reopened.status_message.unwrap();
+    assert!(message.contains("lib.bib.recovered"), "{message}");
+}

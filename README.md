@@ -506,6 +506,11 @@ is refused and neither the file nor its backup is touched. Reload the file, or u
 `backup_on_save` is off. This is a check, not a lock against another program writing
 at the same moment.
 
+If the terminal is closed, bibtui is terminated, or an MCP client disconnects while
+there are unsaved changes, the library with those changes is written next to the
+original as `<name>.bib.recovered`, and bibtui mentions it the next time the library
+is opened. Quitting with `:q!` still discards changes.
+
 Undo works across saves: restored entries and citation keys are written on the next
 save. Citation keys regenerated during save form a single undo step, and key changes
 also update matching `crossref` fields (exact, case-sensitive matches) in that step.

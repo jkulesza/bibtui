@@ -35,7 +35,7 @@ use crate::tui::components::name_disambig::{
 use crate::tui::components::search_bar::SearchBarState;
 use crate::tui::components::settings::{SettingValue, SettingsState};
 use crate::tui::components::validate_results::{ValidateResultsState, Violation};
-use crate::tui::event::poll_event;
+use crate::tui::event::Events;
 use crate::tui::keybindings::{build_user_bindings, is_ctrl_key, map_key, InputMode, UserBinding};
 use crate::tui::screens::edit_screen::render_edit_screen;
 use crate::tui::screens::main_screen::{render_main_screen, Focus};
@@ -60,6 +60,7 @@ mod import;
 mod library;
 pub mod mcp;
 mod name_disambig;
+mod recovery;
 mod save;
 mod tasks;
 mod yank;
@@ -398,6 +399,12 @@ impl App {
             user_bindings,
         };
         app.report_duplicates_on_load();
+        if let Some(notice) = app.recovery_notice() {
+            app.status_message = Some(match app.status_message.take() {
+                Some(message) => format!("{notice} | {message}"),
+                None => notice,
+            });
+        }
 
         Ok(app)
     }
@@ -501,12 +508,16 @@ impl App {
     pub fn run(&mut self, terminal: &mut Term) -> Result<()> {
         // Always draw on the first frame, then only when something changes.
         let mut needs_redraw = true;
+        let events = Events::listen()?;
         while !self.should_quit {
+            if crate::tui::event::end_requested() {
+                anyhow::bail!("bibtui was ended from outside");
+            }
             if needs_redraw {
                 terminal.draw(|f| self.render(f))?;
                 needs_redraw = false;
             }
-            if let Some(event) = poll_event(Duration::from_millis(100))? {
+            if let Some(event) = events.next(Duration::from_millis(100))? {
                 self.handle_event(event);
                 needs_redraw = true;
             }

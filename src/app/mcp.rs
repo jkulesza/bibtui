@@ -964,7 +964,10 @@ pub fn serve_stdio(bib_path: PathBuf, config: Config) -> Result<()> {
     let mut server = McpServer::new(bib_path, config)?;
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    server.serve(stdin.lock(), stdout.lock())
+    let result = server.serve(stdin.lock(), stdout.lock());
+    // The client is gone, so nobody can call `save` any more.
+    server.app.keep_unsaved_changes();
+    result
 }
 
 // ── JSON helpers ────────────────────────────────────────────────────────

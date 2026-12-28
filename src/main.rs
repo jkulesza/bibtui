@@ -126,14 +126,21 @@ fn main() -> Result<()> {
     // The guard undoes whatever setup completed, even if a later step fails.
     let (mut guard, mut terminal) = tui::setup_terminal()?;
 
+    tui::event::watch_for_end();
     let result = app.run(&mut terminal);
+    if result.is_err() {
+        app.keep_unsaved_changes();
+    }
 
     // Restore the terminal, attempting every step; the event loop's error
     // (if any) is the one returned.
     let (result, cleanup_error) = tui::finish(result, guard.restore());
     tui::report_worker_panics();
     if let Some(e) = cleanup_error {
-        eprintln!("bibtui: could not fully restore the terminal: {e}");
+        let _ = writeln!(
+            std::io::stderr(),
+            "bibtui: could not fully restore the terminal: {e}"
+        );
     }
     result
 }

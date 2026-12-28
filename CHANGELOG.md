@@ -38,6 +38,7 @@
 - **Fix: renaming a key updates `xref`, `xdata`, `related` and `entryset`**: only `crossref` followed the new key.
 - **Fix: renaming a JabRef search or automatic group is saved**: the old name was written to the file.
 - **Fix: `.bib` files in Windows-1252 or Latin-1 open**: they were refused. Saving converts them to UTF-8, which the status bar says on opening.
+- **Fix: unsaved changes survive a closed terminal**: they are written to `<name>.bib.recovered` when the terminal closes, bibtui is terminated, or an MCP client disconnects without saving.
 
 ### 0.72.2
 
