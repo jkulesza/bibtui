@@ -479,8 +479,8 @@ through a symlink or hard link) are never renamed; the save completes and the st
 line lists them. `F` (one entry in the detail view, every entry from the list) and its
 preview follow the same rules, so a shared file is never moved out from under another entry.
 Case-only renames (`smith2020.pdf` → `Smith2020.pdf`) work on
-case-insensitive filesystems. A rename never overwrites an existing file, and
-occupied destinations are reported before any file is moved.
+case-insensitive filesystems. A rename never overwrites an existing file:
+an attachment whose new name is taken keeps its old one, and the status line says so.
 If saving fails, completed attachment moves are reversed.
 
 A failed save keeps the application open and the library marked unsaved, including

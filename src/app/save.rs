@@ -107,16 +107,7 @@ impl App {
         if !force && !self.config.save.sync_filenames {
             return;
         }
-        let keys: Vec<String> = self.database.entries.keys().cloned().collect();
-        let mut undo = Vec::new();
-        let mut errors = Vec::new();
-        for key in keys {
-            let (item, entry_errors) = self.rename_entry_files(&key);
-            if let Some(item) = item {
-                undo.push(item);
-            }
-            errors.extend(entry_errors);
-        }
+        let (undo, errors) = self.rename_files(None);
         if !undo.is_empty() {
             self.push_undo(UndoItem::Batch(undo));
         }
@@ -140,10 +131,12 @@ impl App {
             self.status_message = Some("No file attachment to sync".into());
             return;
         }
-        let (item, errors) = self.rename_entry_files(&key);
-        let changed = item.is_some();
-        if let Some(item) = item {
-            self.push_undo(item);
+        let (undo, errors) = self.rename_files(Some(&key));
+        let changed = !undo.is_empty();
+        match <[UndoItem; 1]>::try_from(undo) {
+            Ok([item]) => self.push_undo(item),
+            Err(undo) if changed => self.push_undo(UndoItem::Batch(undo)),
+            Err(_) => {}
         }
         self.status_message = Some(if !errors.is_empty() {
             format!("File rename errors: {}", errors.join("; "))
@@ -154,32 +147,23 @@ impl App {
         });
     }
 
-    fn rename_entry_files(&mut self, key: &str) -> (Option<UndoItem>, Vec<String>) {
-        let Some(entry) = self.database.entries.get(key) else {
-            return (None, vec![]);
-        };
-        let Some(old_file_value) = entry.fields.get("file").cloned() else {
-            return (None, vec![]);
-        };
+    /// Rename the attachments of entry `only`, or of every entry, and return
+    /// one undo item per renamed file along with what went wrong.
+    fn rename_files(&mut self, only: Option<&str>) -> (Vec<UndoItem>, Vec<String>) {
         let file_dir = effective_file_dir(
             &self.bib_path,
             self.database.jabref_meta.file_directory.as_deref(),
         );
-        let mut files = parse_file_field(&old_file_value);
         let owners = self.attachment_owners();
-        let (plans, skipped) =
-            plan_filename_renames(key, &entry.citation_key, &files, &file_dir, &owners);
-        let mut renames = Vec::new();
+        let (plans, skipped) = plan_library_renames(&self.database, only, &file_dir, &owners);
+        let mut undo = Vec::new();
         let mut errors: Vec<String> = skipped
             .into_iter()
             .map(|note| format!("not renamed: {note}"))
             .collect();
         for plan in plans {
             match self.save_io.rename_attachment(&plan.old_abs, &plan.new_abs) {
-                Ok(()) => {
-                    files[plan.index].path = plan.new_rel_path;
-                    renames.push((plan.new_abs, plan.old_abs));
-                }
+                Ok(()) => undo.extend(record_rename(&mut self.database, &plan)),
                 Err(error) => errors.push(format!(
                     "rename {} to {}: {}",
                     plan.old_abs.display(),
@@ -188,28 +172,12 @@ impl App {
                 )),
             }
         }
-        if renames.is_empty() {
-            return (None, errors);
-        }
-        if let Some(entry) = self.database.entries.get_mut(key) {
-            entry
-                .fields
-                .insert("file".into(), serialize_file_field(&files));
-            entry.dirty = true;
-            if self.detail_entry_key.as_deref() == Some(key) {
-                if let Some(detail) = self.detail_state.as_mut() {
-                    detail.refresh(entry);
-                }
+        if let (Some(key), Some(detail)) = (&self.detail_entry_key, &mut self.detail_state) {
+            if let Some(entry) = self.database.entries.get(key) {
+                detail.refresh(entry);
             }
         }
-        (
-            Some(UndoItem::FilenamesSynced {
-                entry_key: key.into(),
-                old_file_value,
-                renames,
-            }),
-            errors,
-        )
+        (undo, errors)
     }
 
     pub(super) fn undo_filename_sync(
@@ -287,39 +255,26 @@ impl App {
 
         let mut renames = Vec::new();
         let owners = self.attachment_owners();
-
-        for (key, entry) in &self.database.entries {
-            let file_val = match entry.fields.get("file") {
-                Some(v) => v,
-                None => continue,
+        // Share planning with the actual sync so the preview omits the same
+        // attachments.
+        let (plans, _) = plan_library_renames(&self.database, None, &file_dir, &owners);
+        let name = |path: &std::path::Path| {
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        for plan in plans {
+            // Show the directory-relative context for absolute paths.
+            let old_display = if std::path::Path::new(&plan.old_rel_path).is_absolute() {
+                plan.old_abs
+                    .strip_prefix(&file_dir)
+                    .unwrap_or(&plan.old_abs)
+                    .to_string_lossy()
+                    .into_owned()
+            } else {
+                name(&plan.old_abs)
             };
-            let parsed = parse_file_field(file_val);
-            // Share planning with the actual sync so the preview omits the
-            // same remote and missing attachments.
-            let (plans, _) =
-                plan_filename_renames(key, &entry.citation_key, &parsed, &file_dir, &owners);
-            for plan in plans {
-                let pf = &parsed[plan.index];
-                let old_rel = PathBuf::from(&pf.path);
-                let new_filename = plan
-                    .new_abs
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let old_display = old_rel
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(&pf.path)
-                    .to_string();
-                // Show the directory-relative context for absolute paths.
-                let old_display = if old_rel.is_absolute() {
-                    let rel = old_rel.strip_prefix(&file_dir).unwrap_or(&old_rel);
-                    rel.to_string_lossy().into_owned()
-                } else {
-                    old_display
-                };
-                renames.push((old_display, new_filename));
-            }
+            renames.push((old_display, name(&plan.new_abs)));
         }
 
         renames.sort();
@@ -452,34 +407,9 @@ impl App {
         let mut undo = Vec::new();
         if self.config.save.sync_filenames {
             let owners = self.attachment_owners();
-            for (key, entry) in &mut self.database.entries {
-                let Some(old_value) = entry.fields.get("file").cloned() else {
-                    continue;
-                };
-                let mut files = parse_file_field(&old_value);
-                let (plans, entry_skipped) =
-                    plan_filename_renames(key, &entry.citation_key, &files, &file_dir, &owners);
-                skipped.extend(entry_skipped);
-                if plans.is_empty() {
-                    continue;
-                }
-                let undo_renames = plans
-                    .iter()
-                    .map(|p| (p.new_abs.clone(), p.old_abs.clone()))
-                    .collect();
-                for plan in &plans {
-                    files[plan.index].path = plan.new_rel_path.clone();
-                }
-                entry
-                    .fields
-                    .insert("file".into(), serialize_file_field(&files));
-                entry.dirty = true;
-                undo.push(UndoItem::FilenamesSynced {
-                    entry_key: key.clone(),
-                    old_file_value: old_value,
-                    renames: undo_renames,
-                });
-                renames.extend(plans);
+            (renames, skipped) = plan_library_renames(&self.database, None, &file_dir, &owners);
+            for plan in &renames {
+                undo.extend(record_rename(&mut self.database, plan));
             }
         }
         if !undo.is_empty() {
@@ -525,6 +455,8 @@ impl App {
         // re-check against the current library in case it changed since.
         let owners = self.attachment_owners();
         let mut targets = HashSet::new();
+        // Files moved away by the renames before the current one.
+        let mut moved = HashSet::new();
         for rename in &plan.renames {
             let shared = owners
                 .get(&FileId::of(&rename.old_abs))
@@ -538,7 +470,9 @@ impl App {
             // An existing target is acceptable only when it is the source
             // itself (a case-only rename on a case-insensitive filesystem).
             let occupied = std::fs::symlink_metadata(&rename.new_abs).is_ok()
-                && !crate::util::persistence::same_file(&rename.old_abs, &rename.new_abs);
+                && !crate::util::persistence::same_file(&rename.old_abs, &rename.new_abs)
+                && !moved.contains(&FileId::of(&rename.new_abs));
+            moved.insert(FileId::of(&rename.old_abs));
             if !targets.insert(rename.new_abs.clone()) || occupied {
                 return Err(SaveError::Plan(format!(
                     "attachment target {} already exists or is used twice",
@@ -1225,22 +1159,131 @@ fn replace_file_name(path: &str, name: &str) -> String {
 
 /// One attachment rename planned by [`plan_filename_renames`].
 struct PlannedRename {
+    /// Entry the attachment belongs to.
+    entry_key: String,
     /// Index of the attachment in the parsed `file` field.
     index: usize,
     /// Absolute path of the file as currently referenced.
     old_abs: PathBuf,
     /// Absolute path the file should be renamed to.
     new_abs: PathBuf,
+    /// `ParsedFile::path` as it is stored now.
+    old_rel_path: String,
     /// New value for `ParsedFile::path`, preserving relative vs absolute form.
     new_rel_path: String,
+    /// The file is already called `citekey_N.ext`, only with another number.
+    numbered: bool,
+}
+
+/// Plan the renames of entry `only`, or of every entry, in an order in which
+/// each target is free by the time it is needed (`k_2` → `k_1` comes before
+/// `k_3` → `k_2`). A file whose target stays occupied keeps its name and is
+/// returned as a note, except when it is only numbered out of order.
+fn plan_library_renames(
+    database: &Database,
+    only: Option<&str>,
+    file_dir: &std::path::Path,
+    owners: &AttachmentOwners,
+) -> (Vec<PlannedRename>, Vec<String>) {
+    use crate::util::persistence::same_file;
+    let mut waiting = Vec::new();
+    let mut skipped = Vec::new();
+    for (key, entry) in &database.entries {
+        if only.is_some_and(|only| only != key) {
+            continue;
+        }
+        let Some(value) = entry.fields.get("file") else {
+            continue;
+        };
+        let files = parse_file_field(value);
+        let (plans, notes) =
+            plan_filename_renames(key, &entry.citation_key, &files, file_dir, owners);
+        waiting.extend(plans);
+        skipped.extend(notes);
+    }
+
+    let mut ordered: Vec<PlannedRename> = Vec::new();
+    let mut moved = std::collections::HashSet::new();
+    let mut targets: std::collections::HashMap<PathBuf, Vec<PathBuf>> = Default::default();
+    loop {
+        let before = ordered.len();
+        for plan in std::mem::take(&mut waiting) {
+            let folded = PathBuf::from(plan.new_abs.to_string_lossy().to_lowercase());
+            let taken = targets.get(&folded).is_some_and(|others| {
+                others.contains(&plan.new_abs) || ignores_case(&plan.old_abs)
+            });
+            let free = std::fs::symlink_metadata(&plan.new_abs).is_err()
+                || same_file(&plan.old_abs, &plan.new_abs)
+                || moved.contains(&FileId::of(&plan.new_abs));
+            if free && !taken {
+                moved.insert(FileId::of(&plan.old_abs));
+                targets
+                    .entry(folded)
+                    .or_default()
+                    .push(plan.new_abs.clone());
+                ordered.push(plan);
+            } else {
+                waiting.push(plan);
+            }
+        }
+        if ordered.len() == before {
+            break;
+        }
+    }
+    skipped.extend(waiting.iter().filter(|p| !p.numbered).map(|p| {
+        format!(
+            "{} ({} already exists)",
+            p.old_abs.display(),
+            p.new_abs
+                .file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default()
+        )
+    }));
+    (ordered, skipped)
+}
+
+/// Whether the filesystem holding the existing file `path` treats names that
+/// differ only in case as the same file.
+fn ignores_case(path: &std::path::Path) -> bool {
+    let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return true;
+    };
+    let flipped: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    crate::util::persistence::same_file(path, &path.with_file_name(flipped))
+}
+
+/// Store the new path of a renamed attachment in its entry.
+fn record_rename(database: &mut Database, plan: &PlannedRename) -> Option<UndoItem> {
+    let entry = database.entries.get_mut(&plan.entry_key)?;
+    let old_file_value = entry.fields.get("file")?.clone();
+    let mut files = parse_file_field(&old_file_value);
+    files.get_mut(plan.index)?.path = plan.new_rel_path.clone();
+    entry
+        .fields
+        .insert("file".into(), serialize_file_field(&files));
+    entry.dirty = true;
+    Some(UndoItem::FilenamesSynced {
+        entry_key: plan.entry_key.clone(),
+        old_file_value,
+        renames: vec![(plan.new_abs.clone(), plan.old_abs.clone())],
+    })
 }
 
 /// Plan the renames needed to make an entry's attachments match its citation
 /// key: one file becomes `citekey.ext`, N files become `citekey_1.ext` …
 /// `citekey_N.ext`.  Attachments already correctly named are omitted.  No
-/// filesystem changes are made; callers perform the renames (checking for
-/// target conflicts atomically when creating the destination) and keep
-/// their own undo/status handling.
+/// filesystem changes are made, and [`plan_library_renames`] checks that the
+/// targets are free.
 ///
 /// Remote links (`https://…`), attachments missing from disk, folders, files that
 /// another entry also references (per `owners`) and files this entry links
@@ -1328,8 +1371,18 @@ fn plan_filename_renames(
         // (JabRef files use `/`, which must not become `\` on Windows).
         let new_rel_path = replace_file_name(&pf.path, &new_filename);
 
+        let numbered = multi
+            && old_rel
+                .file_stem()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.strip_prefix(safe_stem.as_str())?.strip_prefix('_'))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+
         plans.push(PlannedRename {
+            entry_key: entry_key.to_string(),
             index: i,
+            old_rel_path: pf.path.clone(),
+            numbered,
             old_abs,
             new_abs,
             new_rel_path,

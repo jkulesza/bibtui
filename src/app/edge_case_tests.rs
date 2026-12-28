@@ -231,3 +231,82 @@ fn a_linked_folder_is_never_renamed() {
     assert!(dir.path().join("papers").is_dir());
     assert!(on_disk(&app).contains(":papers:PDF"));
 }
+
+/// `bib` with `sync_filenames` on and files whose contents are their names.
+fn app_with_files(bib: &str, names: &[&str]) -> (App, tempfile::TempDir) {
+    let (app, dir) = app_with(bib, |c| c.save.sync_filenames = true);
+    for name in names {
+        std::fs::write(dir.path().join(name), name).unwrap();
+    }
+    (app, dir)
+}
+
+/// The contents of each of the entry's attachments, in order.
+fn attachments(app: &App, key: &str) -> Vec<String> {
+    app.entry_attachment_paths(key)
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect()
+}
+
+#[test]
+fn removing_the_first_attachment_does_not_block_saving() {
+    let bib = "@Misc{k,\n  file = {:k_2.pdf:PDF;:k_3.pdf:PDF},\n}\n";
+    // The removed attachment's file is still there: the others keep their names.
+    let (mut app, _dir) = app_with_files(bib, &["k_1.pdf", "k_2.pdf", "k_3.pdf"]);
+    assert!(app.save(), "{:?}", app.status_message);
+    assert_eq!(attachments(&app, "k"), ["k_2.pdf", "k_3.pdf"]);
+    let status = app.status_message.clone().unwrap();
+    assert!(!status.contains("not renamed"), "{status}");
+    // It was deleted: the others move up, one after the other.
+    let (mut app, dir) = app_with_files(bib, &["k_2.pdf", "k_3.pdf"]);
+    assert!(app.save(), "{:?}", app.status_message);
+    assert_eq!(
+        app.database.entries["k"].fields["file"],
+        ":k_1.pdf:PDF;:k_2.pdf:PDF"
+    );
+    assert_eq!(attachments(&app, "k"), ["k_2.pdf", "k_3.pdf"]);
+    assert!(!dir.path().join("k_3.pdf").exists());
+    app.undo();
+    assert_eq!(
+        app.database.entries["k"].fields["file"],
+        ":k_2.pdf:PDF;:k_3.pdf:PDF"
+    );
+    assert_eq!(attachments(&app, "k"), ["k_2.pdf", "k_3.pdf"]);
+}
+
+#[test]
+fn an_occupied_attachment_name_does_not_block_saving() {
+    let bib = "@Misc{k,\n  file = {:a.pdf:PDF},\n}\n";
+    let (mut app, _dir) = app_with_files(bib, &["a.pdf", "k.pdf"]);
+    assert!(app.save(), "{:?}", app.status_message);
+    let status = app.status_message.clone().unwrap();
+    assert!(status.contains("a.pdf (k.pdf already exists)"), "{status}");
+    assert_eq!(attachments(&app, "k"), ["a.pdf"]);
+}
+
+#[test]
+fn an_attachment_can_take_a_name_another_entry_gives_up() {
+    let bib = "@Misc{a,\n  file = {:b.pdf:PDF},\n}\n@Misc{b,\n  file = {:x.pdf:PDF},\n}\n@Misc{c,\n  file = {:a.pdf:PDF},\n}\n";
+    let (mut app, _dir) = app_with_files(bib, &["a.pdf", "b.pdf", "x.pdf"]);
+    assert!(app.save(), "{:?}", app.status_message);
+    for (key, contents) in [("a", "b.pdf"), ("b", "x.pdf"), ("c", "a.pdf")] {
+        assert_eq!(
+            app.database.entries[key].fields["file"],
+            format!(":{key}.pdf:PDF")
+        );
+        assert_eq!(attachments(&app, key), [contents]);
+    }
+    app.undo();
+    assert_eq!(attachments(&app, "a"), ["b.pdf"]);
+    assert_eq!(app.database.entries["b"].fields["file"], ":x.pdf:PDF");
+}
+
+#[test]
+fn keys_differing_only_in_case_do_not_block_saving() {
+    let bib = "@Misc{Foo,\n  file = {:x.pdf:PDF},\n}\n@Misc{foo,\n  file = {:y.pdf:PDF},\n}\n";
+    let (mut app, _dir) = app_with_files(bib, &["x.pdf", "y.pdf"]);
+    assert!(app.save(), "{:?}", app.status_message);
+    assert_eq!(attachments(&app, "Foo"), ["x.pdf"]);
+    assert_eq!(attachments(&app, "foo"), ["y.pdf"]);
+}
