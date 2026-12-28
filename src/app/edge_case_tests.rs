@@ -349,3 +349,20 @@ fn a_new_library_cannot_take_over_an_existing_file() {
     assert_eq!(app.mode, InputMode::Normal);
     assert!(new.exists());
 }
+
+#[test]
+fn group_names_with_braces_are_refused() {
+    // They broke the comment that holds the group tree, so it was gone on reload.
+    for name in ["Open{Group", "Close}Group"] {
+        let (mut app, _dir) = app_with(ONE, |_| {});
+        app.handle_action(Action::FocusGroups);
+        app.pending_action = Some(PendingAction::AddGroup {
+            parent_path: vec![],
+        });
+        app.field_editor_state = Some(FieldEditorState::for_path("Group", name));
+        app.handle_action(Action::ConfirmEdit);
+        let status = app.status_message.clone().unwrap();
+        assert!(status.contains("cannot contain"), "{status}");
+        assert!(app.database.groups.root.children.is_empty());
+    }
+}

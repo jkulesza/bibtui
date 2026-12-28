@@ -432,16 +432,17 @@ pub(super) fn find_group_node_mut<'a>(
 /// Why `name` cannot be used as a group name, if it cannot.
 ///
 /// JabRef separates the names in an entry's `groups` field with commas, and
-/// `;` and `\` are separators and escapes in its `grouping` metadata.
+/// `;` and `\` are separators and escapes in its `grouping` metadata. A brace
+/// without a partner would end or extend the BibTeX comment holding the tree.
 pub(super) fn invalid_group_name(name: &str) -> Option<String> {
-    let bad: Vec<String> = [',', ';', '\\']
+    let bad: Vec<String> = [',', ';', '\\', '{', '}']
         .iter()
         .filter(|c| name.contains(**c))
         .map(|c| format!("'{c}'"))
         .collect();
     (!bad.is_empty()).then(|| {
         format!(
-            "group names cannot contain {} (JabRef uses them as separators)",
+            "group names cannot contain {} (reserved by JabRef and BibTeX)",
             bad.join(" or ")
         )
     })

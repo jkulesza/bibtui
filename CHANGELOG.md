@@ -8,6 +8,7 @@
 - **Fix: an attachment name that is taken no longer blocks saving**: with `sync_filenames`, removing the first of several attachments, or two keys differing only in case, made every save fail. Such an attachment now keeps its name, and files that trade names within a library are renamed in the right order.
 - **Fix: an import with a stray brace no longer blocks saving**: braces without a partner in imported text, such as an abstract, are removed.
 - **Fix: a new library cannot take over an existing file**: entering an existing path at "Save new library as" offered `:w!`, which emptied that file. The prompt now asks for another name.
+- **Fix: group names cannot contain braces**: an unmatched one made the whole group tree unreadable on the next load.
 
 ### 0.72.2
 
