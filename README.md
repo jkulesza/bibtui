@@ -496,6 +496,10 @@ New field names are stored lowercase, as BibTeX reads them. Saves write an exclu
 the destination directory, keep the existing file's permissions (new files get
 normal permissions for your umask), and follow symlinks without replacing the link.
 
+A file that is not UTF-8 is read as Windows-1252 (which includes Latin-1), and the
+next save converts it to UTF-8, with its `% Encoding:` line. Files that declare
+another encoding, and UTF-16 files, must be converted first.
+
 If the bibliography changed outside bibtui since it was loaded or last saved, `:w`
 is refused and neither the file nor its backup is touched. Reload the file, or use
 `:w!` to overwrite it; the external version is first copied to `.bib.bak` even when

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use clap::Parser;
 
+use bibtui::bib::encoding::decode;
 use bibtui::bib::parser::{build_database, parse_bib_file};
 use bibtui::util::file_links::{broken_file_links, missing_file_links};
 use bibtui::util::path::expand_tilde;
@@ -50,7 +51,9 @@ fn resolve_bib_path(cli_arg: Option<String>, config_default: Option<&str>) -> Op
 /// `--broken-file-link`, one per line. Load problems go to stderr so stdout
 /// holds only keys.
 fn report_file_links(bib_path: &Path, broken: bool) -> Result<()> {
-    let content = std::fs::read_to_string(bib_path)
+    let (content, _) = std::fs::read(bib_path)
+        .map_err(anyhow::Error::from)
+        .and_then(decode)
         .with_context(|| format!("Failed to read {}", bib_path.display()))?;
     let raw = parse_bib_file(&content)
         .with_context(|| format!("Failed to parse {}", bib_path.display()))?;

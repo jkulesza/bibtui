@@ -677,3 +677,24 @@ fn renaming_a_group_of_an_unmodelled_type_is_saved() {
         "{text}"
     );
 }
+
+#[test]
+fn a_windows_1252_file_opens_and_is_saved_as_utf8() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("lib.bib");
+    let bib = b"% Encoding: Cp1252\n\n@Misc{k,\n  author = {M\xfcller},\n}\n";
+    std::fs::write(&path, bib).unwrap();
+    let mut config = default_config();
+    config.general.backup_on_save = false;
+    config.save.save_action_regenerate_citekeys = false;
+    let mut app = App::new(path.clone(), config).unwrap();
+    assert!(app.status_message.as_deref().unwrap().contains("UTF-8"));
+    assert_eq!(app.database.entries["k"].fields["author"], "Müller");
+    // Opening alone changes nothing.
+    assert_eq!(std::fs::read(&path).unwrap(), bib);
+    set_field(&mut app, "k", "title", "T");
+    assert!(app.save(), "{:?}", app.status_message);
+    let text = on_disk(&app);
+    assert!(text.starts_with("% Encoding: UTF-8\n"), "{text}");
+    assert!(text.contains(r#"{M{\"u}ller}"#), "{text}");
+}

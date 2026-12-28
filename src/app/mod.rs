@@ -221,12 +221,16 @@ impl App {
     pub fn new(bib_path: PathBuf, config: Config) -> Result<Self> {
         // A path that doesn't exist yet opens a blank library; the file is
         // created on first save.
+        let mut converted = false;
         let (raw, is_new_file, saved_contents) = if bib_path.exists() {
-            let content = std::fs::read_to_string(&bib_path)
+            let bytes = std::fs::read(&bib_path)
+                .with_context(|| format!("Failed to read {}", bib_path.display()))?;
+            let content;
+            (content, converted) = crate::bib::encoding::decode(bytes.clone())
                 .with_context(|| format!("Failed to read {}", bib_path.display()))?;
             let raw = parse_bib_file(&content)
                 .with_context(|| format!("Failed to parse {}", bib_path.display()))?;
-            (raw, false, Some(content.into_bytes()))
+            (raw, false, Some(bytes))
         } else {
             (
                 RawBibFile {
@@ -271,6 +275,13 @@ impl App {
                 database.duplicate_keys.join(", ")
             ))
         };
+        if converted {
+            let warning = "Not a UTF-8 file: read as Windows-1252; saving converts it to UTF-8";
+            status_message = Some(match status_message {
+                Some(msg) => format!("{warning} | {msg}"),
+                None => warning.to_string(),
+            });
+        }
         let config_warnings = config.validation_warnings();
         if !config_warnings.is_empty() {
             let warning = format!("Config warning: {}", config_warnings.join("; "));

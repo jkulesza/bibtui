@@ -37,6 +37,7 @@
 - **Fix: duplicating an entry keeps its `@String` references**: the copy had their text instead of `journal = nse`.
 - **Fix: renaming a key updates `xref`, `xdata`, `related` and `entryset`**: only `crossref` followed the new key.
 - **Fix: renaming a JabRef search or automatic group is saved**: the old name was written to the file.
+- **Fix: `.bib` files in Windows-1252 or Latin-1 open**: they were refused. Saving converts them to UTF-8, which the status bar says on opening.
 
 ### 0.72.2
 
