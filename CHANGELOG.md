@@ -20,6 +20,7 @@
 - **Fix: name disambiguation keeps different people apart**: `Smith, John` and `Smith, Jane A.` were offered as one person because their initials agree. `Smith, J.` is left out when it could be either.
 - **Fix: open-access PDFs are found again**: Unpaywall refuses requests without a real email address, so every lookup failed silently. Set yours in the new `import.unpaywall_email`; until then Unpaywall is not contacted.
 - **Fix: accents such as `\'{e}` are shown as Unicode**: only the form with outer braces, `{\'{e}}`, was.
+- **Fix: CSL-JSON and RIS exports no longer contain LaTeX**: `M{\"u}ller`, `\&` and `{IEEE}` were exported as written, and are now `Müller`, `&` and `IEEE`.
 
 ### 0.72.2
 

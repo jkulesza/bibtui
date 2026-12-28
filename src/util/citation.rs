@@ -46,7 +46,7 @@ fn disp(s: &str) -> String {
 
 /// A `doi` or `url` for use as a link: braces and LaTeX escapes are removed,
 /// but nothing is typeset (`~` and `--` are part of the address).
-fn link_field(entry: &Entry, name: &str) -> String {
+pub(crate) fn link_field(entry: &Entry, name: &str) -> String {
     let raw = entry.fields.get(name).map(String::as_str).unwrap_or("");
     let mut link = strip_case_braces(raw);
     for (latex, plain) in [

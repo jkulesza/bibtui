@@ -45,6 +45,29 @@ fn strip_braces(s: &str) -> String {
     result
 }
 
+/// A field value as the plain text other formats expect: LaTeX rendered as
+/// Unicode, without case-protecting braces.
+fn plain_text(s: &str) -> String {
+    // Set literal braces aside while the others are removed.
+    let marked = s.trim().replace("\\{", "\u{1}").replace("\\}", "\u{2}");
+    let rendered = crate::util::latex::render_latex(&marked);
+    crate::util::titlecase::strip_case_braces(&rendered)
+        .replace('\u{1}', "{")
+        .replace('\u{2}', "}")
+        .trim()
+        .to_string()
+}
+
+/// The value of field `name` as exported. Identifiers and links are not
+/// typeset: `--` and `~` are part of them.
+fn export_value(entry: &Entry, name: &str) -> Option<String> {
+    let value = entry.fields.get(name)?;
+    Some(match name {
+        "doi" | "url" | "isbn" | "issn" => crate::util::citation::link_field(entry, name),
+        _ => plain_text(value),
+    })
+}
+
 /// Split a BibTeX `pages` field into (first, last).
 /// `100--115`, `100–115`, `100-115`, `100` all handled. Page numbers may
 /// contain hyphens themselves: `10-1--10-9` and `10-1-10-9` are both 10-1 to
@@ -147,13 +170,13 @@ fn parse_authors(author_str: &str) -> Vec<ExportName> {
         .into_iter()
         .map(|a| {
             if let Some(literal) = literal_name(a) {
-                return ExportName::Literal(strip_braces(literal));
+                return ExportName::Literal(plain_text(literal));
             }
             let name = split_person(a);
             ExportName::Person {
-                family: strip_braces(&name.surname),
-                given: strip_braces(&name.given),
-                suffix: strip_braces(&name.suffix),
+                family: plain_text(&name.surname),
+                given: plain_text(&name.given),
+                suffix: plain_text(&name.suffix),
             }
         })
         .filter(|name| match name {
@@ -215,7 +238,7 @@ fn entry_to_csl_json(entry: &Entry) -> serde_json::Value {
     if let Some(title) = entry.fields.get("title") {
         obj.insert(
             "title".to_string(),
-            serde_json::Value::String(strip_braces(title)),
+            serde_json::Value::String(plain_text(title)),
         );
     }
 
@@ -227,7 +250,7 @@ fn entry_to_csl_json(entry: &Entry) -> serde_json::Value {
     if let Some(ct) = container {
         obj.insert(
             "container-title".to_string(),
-            serde_json::Value::String(strip_braces(ct)),
+            serde_json::Value::String(plain_text(ct)),
         );
     }
 
@@ -261,11 +284,8 @@ fn entry_to_csl_json(entry: &Entry) -> serde_json::Value {
         ("abstract", "abstract"),
     ];
     for (bib_key, csl_key) in string_fields {
-        if let Some(val) = entry.fields.get(*bib_key) {
-            obj.insert(
-                csl_key.to_string(),
-                serde_json::Value::String(strip_braces(val)),
-            );
+        if let Some(val) = export_value(entry, bib_key) {
+            obj.insert(csl_key.to_string(), serde_json::Value::String(val));
         }
     }
 
@@ -347,9 +367,8 @@ fn entry_to_ris(entry: &Entry) -> String {
         ("keywords", "KW"),
     ];
     for (bib_key, ris_tag) in mappings {
-        if let Some(val) = entry.fields.get(*bib_key) {
+        if let Some(val) = export_value(entry, bib_key) {
             // A RIS value is one line; a line break would start another tag.
-            let val = strip_braces(val);
             let val = val.split_whitespace().collect::<Vec<_>>().join(" ");
             lines.push(format!("{}  - {}", ris_tag, val));
         }
@@ -840,5 +859,37 @@ mod tests {
             parsed[0]["issued"].is_null(),
             "issued should be absent for non-numeric year"
         );
+    }
+
+    #[test]
+    fn exports_contain_no_latex() {
+        let mut entry = make_article();
+        for (name, value) in [
+            ("author", r#"M{\"u}ller, J{\"o}rg and {AT\&T {Labs}}"#),
+            ("title", r"The {MCNP} Code \& $\alpha$ Decay \{draft\}"),
+            ("journal", r"Caf\'{e} Notes"),
+            ("doi", r"10.1000/a\_b--c"),
+            ("url", r"http://x.org/~a\_b"),
+        ] {
+            entry.fields.insert(name.into(), value.into());
+        }
+        let db = make_db_with(entry);
+        let json: serde_json::Value = serde_json::from_str(&export_csl_json(&db).unwrap()).unwrap();
+        let item = &json[0];
+        assert_eq!(item["author"][0]["family"], "Müller");
+        assert_eq!(item["author"][0]["given"], "Jörg");
+        assert_eq!(item["author"][1]["literal"], "AT&T Labs");
+        assert_eq!(item["title"], "The MCNP Code & α Decay {draft}");
+        assert_eq!(item["container-title"], "Café Notes");
+        assert_eq!(item["DOI"], "10.1000/a_b--c");
+        let ris = export_ris(&db);
+        for line in [
+            "AU  - Müller, Jörg",
+            "TI  - The MCNP Code & α Decay {draft}",
+            "JO  - Café Notes",
+            "UR  - http://x.org/~a_b",
+        ] {
+            assert!(ris.contains(line), "{line} not in\n{ris}");
+        }
     }
 }
