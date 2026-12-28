@@ -39,6 +39,37 @@ pub fn value_syntax_error(value: &str) -> Option<String> {
     }
 }
 
+/// `value` without the braces that have no partner and without a trailing
+/// backslash, so that [`value_syntax_error`] accepts it. For text from
+/// outside, such as an imported abstract, which nobody typed or can fix.
+pub fn drop_unmatched_braces(value: &str) -> String {
+    let mut open = Vec::new();
+    let mut unmatched = HashSet::new();
+    let mut chars = value.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => {
+                if chars.next().is_none() {
+                    unmatched.insert(i);
+                }
+            }
+            '{' => open.push(i),
+            '}' => {
+                if open.pop().is_none() {
+                    unmatched.insert(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    unmatched.extend(open);
+    value
+        .char_indices()
+        .filter(|(i, _)| !unmatched.contains(i))
+        .map(|(_, c)| c)
+        .collect()
+}
+
 /// Why `name` cannot be a field name, or `None` if it can. Field names are
 /// letters, digits, `_` and `-`, as the parser reads them.
 pub fn field_name_error(name: &str) -> Option<String> {
@@ -193,5 +224,20 @@ mod tests {
             .fields
             .insert("month".into(), "Apr".into());
         assert_eq!(verify_reload("@Misc{A, month=apr}\n", &expected), Ok(()));
+    }
+
+    #[test]
+    fn unmatched_braces_are_dropped_and_valid_text_is_kept() {
+        for (value, expected) in [
+            ("{A} b", "{A} b"),
+            ("set {x", "set x"),
+            ("x} {y}", "x {y}"),
+            ("{a {b}", "a {b}"),
+            (r"ends\", "ends"),
+        ] {
+            let repaired = drop_unmatched_braces(value);
+            assert_eq!(repaired, expected, "{value:?}");
+            assert_eq!(value_syntax_error(&repaired), None, "{value:?}");
+        }
     }
 }

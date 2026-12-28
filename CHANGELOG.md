@@ -6,6 +6,7 @@
 - **GitLab runs the same checks as GitHub and republishes its releases**: GitLab CI now also runs the Windows tests and builds the RPM, and on a tag it copies the files of the GitHub release instead of building its own, which were unsigned and could lack macOS binaries. macOS tests run only on GitHub.
 - **Fix: a linked folder is never renamed**: with `sync_filenames`, or `F`, an attachment pointing at a folder had the whole folder renamed to `citekey.pdf`.
 - **Fix: an attachment name that is taken no longer blocks saving**: with `sync_filenames`, removing the first of several attachments, or two keys differing only in case, made every save fail. Such an attachment now keeps its name, and files that trade names within a library are renamed in the right order.
+- **Fix: an import with a stray brace no longer blocks saving**: braces without a partner in imported text, such as an abstract, are removed.
 
 ### 0.72.2
 

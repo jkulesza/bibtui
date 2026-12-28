@@ -158,8 +158,13 @@ impl App {
     /// URL and DOI, and attach a downloaded PDF. Returns the new entry's key.
     pub(super) fn insert_imported_entry(
         &mut self,
-        imported: crate::util::import::ImportedEntry,
+        mut imported: crate::util::import::ImportedEntry,
     ) -> String {
+        // A stray brace in, say, an abstract would keep the library from
+        // being saved.
+        for value in imported.fields.values_mut() {
+            *value = crate::bib::validate::drop_unmatched_braces(value);
+        }
         let entry_type = EntryType::parse(&imported.entry_type);
 
         // Generate a citation key from the configured template.

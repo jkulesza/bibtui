@@ -310,3 +310,20 @@ fn keys_differing_only_in_case_do_not_block_saving() {
     assert_eq!(attachments(&app, "Foo"), ["x.pdf"]);
     assert_eq!(attachments(&app, "foo"), ["y.pdf"]);
 }
+
+#[test]
+fn an_import_with_unbalanced_braces_can_be_saved() {
+    let (mut app, _dir) = app_with(ONE, |_| {});
+    let fields = [
+        ("title", "On }{ Sets"),
+        ("abstract", "Let {x be"),
+        ("year", "2001"),
+    ]
+    .map(|(name, value)| (name.to_string(), value.to_string()));
+    let key = app.insert_imported_entry(crate::util::import::ImportedEntry::new(
+        "article",
+        fields.into_iter().collect(),
+    ));
+    assert_eq!(app.database.entries[&key].fields["abstract"], "Let x be");
+    assert!(app.save(), "{:?}", app.status_message);
+}
