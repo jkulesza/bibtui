@@ -625,6 +625,12 @@ impl App {
     }
 
     fn dispatch_key_action(&mut self, action: Action, repeat: bool) {
+        // The keys so far made a complete command: the next key starts anew
+        // (`fd` then `w` is not `dw`).
+        if !repeat {
+            self.last_key = None;
+            self.second_last_key = None;
+        }
         // Repeats support navigation and text editing, but cannot finish a
         // multi-key command or repeat destructive library/dialog actions.
         if !repeat

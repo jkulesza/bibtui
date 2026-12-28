@@ -123,7 +123,7 @@ The field editor (`FieldEditorState`) implements a vim-like modal editor with No
   - `df{c}` — delete from cursor through (including) next c
   - `dT{c}` — delete from (but NOT including) prev c backward to cursor
   - `dF{c}` — delete from (including) prev c backward to cursor
-- Key history is maintained in `App.last_key` and `App.second_last_key`. Only `KeyCode::Char` keys advance the chain; any non-char key resets both to `None`.
+- Key history is maintained in `App.last_key` and `App.second_last_key`. Only `KeyCode::Char` keys advance the chain; any non-char key, Ctrl key or completed command resets both to `None`.
 - The routing in `map_editing_normal_key` checks `(second_last_key, last_key)` tuples for 3-key sequences FIRST, then `last_key` for 2-key sequences, then single-key actions.
 - Pending keys (`r`, `f`, `F`, `t`, `T`, `d`, `y`) return `None` from `map_key` to wait for the next keypress.
 

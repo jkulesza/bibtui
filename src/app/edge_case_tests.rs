@@ -469,3 +469,17 @@ fn ctrl_does_not_run_the_command_of_the_plain_key() {
     press_ctrl(&mut app, 'u');
     assert_eq!(app.field_editor_state.as_ref().unwrap().value, "T");
 }
+
+#[test]
+fn a_completed_key_sequence_is_not_part_of_the_next() {
+    let bib = "@Misc{k,\n  note = {abc def ghi},\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    open_field(&mut app, "k", "note");
+    app.handle_action(Action::EditField);
+    press(&mut app, "0fdw");
+    let editor = app.field_editor_state.as_ref().unwrap();
+    assert_eq!((editor.value.as_str(), editor.cursor), ("abc def ghi", 8));
+    // Sequences themselves still work, also one after the other.
+    press(&mut app, "0dwdtg");
+    assert_eq!(app.field_editor_state.as_ref().unwrap().value, "ghi");
+}
