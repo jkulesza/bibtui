@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::config::defaults::default_config;
+use crossterm::event::{KeyCode, KeyModifiers};
 use pretty_assertions::assert_eq;
 use ratatui::{backend::TestBackend, Terminal};
 
@@ -365,4 +366,47 @@ fn group_names_with_braces_are_refused() {
         assert!(status.contains("cannot contain"), "{status}");
         assert!(app.database.groups.root.children.is_empty());
     }
+}
+
+fn press(app: &mut App, keys: &str) {
+    for c in keys.chars() {
+        app.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+    }
+}
+
+/// Open the detail view on `key`'s field `field`.
+fn open_field(app: &mut App, key: &str, field: &str) {
+    use crate::tui::components::entry_detail::DisplayItem;
+    let index = app.sorted_keys.iter().position(|k| k == key).unwrap();
+    app.handle_action(Action::MoveToTop);
+    for _ in 0..index {
+        app.handle_action(Action::MoveDown);
+    }
+    app.handle_action(Action::OpenDetail);
+    let detail = app.detail_state.as_mut().unwrap();
+    let row = detail
+        .display_fields
+        .iter()
+        .position(|item| matches!(item, DisplayItem::Field { name, .. } if name == field))
+        .unwrap();
+    detail.select(row);
+}
+
+#[test]
+fn tab_completes_values_that_differ_in_case() {
+    let bib = "@Misc{a,\n  publisher = {Elsevier},\n}\n@Misc{b,\n  publisher = {elsevier Science},\n}\n@Misc{c,\n  publisher = {Z},\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    open_field(&mut app, "c", "publisher");
+    app.handle_action(Action::EditField);
+    let editor = app.field_editor_state.as_mut().unwrap();
+    editor.clear_value();
+    editor.editing_mode = EditingMode::Insert;
+    press(&mut app, "els");
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert_eq!(app.field_editor_state.as_ref().unwrap().value, "Elsevier");
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert_eq!(
+        app.field_editor_state.as_ref().unwrap().value,
+        "elsevier Science"
+    );
 }

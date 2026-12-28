@@ -119,7 +119,7 @@ impl App {
                 e.completion_idx = 0;
             }
             _ => {
-                let common = longest_common_prefix(&completions);
+                let common = common_prefix_ignoring_case(&completions);
                 let e = self.field_editor_state.as_mut().unwrap();
                 let active_lower = if editing_name {
                     e.field_name.to_lowercase()
@@ -561,6 +561,28 @@ pub(super) fn sort_file_completions_for_add(completions: &mut [String], citation
         let b_time = mod_times.get(b).copied().unwrap_or(epoch);
         b_time.cmp(&a_time)
     });
+}
+
+/// The longest prefix of the first item that all `items` share apart from
+/// case. Field completions match typed text without regard to case, so this is
+/// never shorter than what was typed.
+fn common_prefix_ignoring_case(items: &[String]) -> String {
+    let Some((first, rest)) = items.split_first() else {
+        return String::new();
+    };
+    let shared = first
+        .chars()
+        .enumerate()
+        .take_while(|(i, c)| {
+            rest.iter().all(|other| {
+                other
+                    .chars()
+                    .nth(*i)
+                    .is_some_and(|o| o == *c || o.to_lowercase().eq(c.to_lowercase()))
+            })
+        })
+        .count();
+    first.chars().take(shared).collect()
 }
 
 /// Return the longest common byte prefix shared by all strings in `items`.

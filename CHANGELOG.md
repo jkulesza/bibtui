@@ -9,6 +9,7 @@
 - **Fix: an import with a stray brace no longer blocks saving**: braces without a partner in imported text, such as an abstract, are removed.
 - **Fix: a new library cannot take over an existing file**: entering an existing path at "Save new library as" offered `:w!`, which emptied that file. The prompt now asks for another name.
 - **Fix: group names cannot contain braces**: an unmatched one made the whole group tree unreadable on the next load.
+- **Fix: `Tab` no longer erases typed text**: when the matching values differed in case (`Elsevier`, `elsevier Science`), completing `els` emptied the field.
 
 ### 0.72.2
 
