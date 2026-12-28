@@ -16,6 +16,7 @@
 - **Fix: custom key bindings can unbind keys and tell `G` from `g`**: `"None"` left the built-in command in place, and a binding for a capital letter applied to the lowercase one.
 - **Fix: undo no longer leaves a duplicate key unrepaired**: the next save kept the duplicate in the file, and the one after it was refused.
 - **Fix: a read-only `.bib` file is not overwritten**: the first save replaced it and every later one failed on the backup. Use `:w!` to write it anyway.
+- **Fix: a value that cannot be saved is no longer lost**: moving to another field with `Down` or `j` dropped the text although the message said "Not saved". The editor now stays on it.
 
 ### 0.72.2
 

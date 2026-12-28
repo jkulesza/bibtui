@@ -550,3 +550,26 @@ fn a_read_only_library_is_only_written_on_request() {
         assert!(on_disk(&app).contains(&format!("{{{title}}}")));
     }
 }
+
+#[test]
+fn moving_on_from_an_invalid_value_keeps_the_draft() {
+    let bib = "@Misc{k,\n  note = {a},\n  title = {T},\n  year = {2020},\n}\n";
+    for action in [Action::EditConfirmAndMoveDown, Action::EditConfirmAndMoveUp] {
+        let (mut app, _dir) = app_with(bib, |_| {});
+        open_field(&mut app, "k", "title");
+        app.handle_action(Action::EditField);
+        app.field_editor_state.as_mut().unwrap().value = "Draft {".into();
+        app.handle_action(action.clone());
+        let editor = app.field_editor_state.as_mut().unwrap();
+        assert_eq!((&*editor.field_name, &*editor.value), ("title", "Draft {"));
+        editor.value = "Draft".into();
+        app.handle_action(action);
+        let editor = app.field_editor_state.as_ref().unwrap();
+        assert_ne!(editor.field_name, "title");
+        assert!(app
+            .database
+            .entries
+            .values()
+            .any(|e| e.fields["title"] == "Draft"));
+    }
+}

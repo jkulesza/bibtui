@@ -563,6 +563,16 @@ impl App {
         self.mode = InputMode::Detail;
     }
 
+    /// Commit the edit and open the next (`delta` 1) or previous field.
+    fn confirm_edit_and_move(&mut self, delta: i32) {
+        self.confirm_edit();
+        // A value that cannot be saved stays in the editor to be fixed.
+        if self.field_editor_state.is_none() {
+            self.move_cursor(delta);
+            self.start_edit_field();
+        }
+    }
+
     pub(super) fn delete_field(&mut self) {
         // When a FileEntry row is selected, remove just that file from the field.
         if let Some(file_idx) = self
@@ -1307,14 +1317,10 @@ impl App {
                 self.update_field_completions();
             }
             Action::EditConfirmAndMoveDown => {
-                self.confirm_edit();
-                self.move_cursor(1);
-                self.start_edit_field();
+                self.confirm_edit_and_move(1);
             }
             Action::EditConfirmAndMoveUp => {
-                self.confirm_edit();
-                self.move_cursor(-1);
-                self.start_edit_field();
+                self.confirm_edit_and_move(-1);
             }
             _ => {}
         }
