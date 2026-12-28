@@ -149,10 +149,7 @@ impl App {
 
         // 5. Remove empty groups and groups with only one unique name.
         let mut clusters: Vec<NameCluster> = Vec::new();
-        for names in groups.values() {
-            let mut unique: Vec<String> = names.clone();
-            unique.sort();
-            unique.dedup();
+        for unique in groups.values().flat_map(|names| split_by_person(names)) {
             if unique.len() < 2 {
                 continue;
             }
@@ -266,5 +263,117 @@ impl App {
             changed_count,
             if changed_count == 1 { "" } else { "s" },
         ));
+    }
+}
+
+/// Split names with the same surname into sets that can each be one person.
+/// `Smith, John` and `Smith, Jane` never share a set, and `Smith, J.`, which
+/// could be either, is left out when both occur.
+fn split_by_person(names: &[String]) -> Vec<Vec<String>> {
+    let mut names: Vec<(Vec<String>, String)> =
+        names.iter().map(|n| (given_words(n), n.clone())).collect();
+    // Fullest names first: the shorter forms then join the one they fit.
+    names.sort_by(|(a, name_a), (b, name_b)| {
+        let length = |words: &[String]| words.iter().map(|w| w.chars().count()).sum::<usize>();
+        length(b).cmp(&length(a)).then_with(|| name_a.cmp(name_b))
+    });
+    names.dedup();
+    let mut people: Vec<Vec<(Vec<String>, String)>> = Vec::new();
+    for (words, name) in names {
+        let mut fitting = people.iter_mut().filter(|person| {
+            person.first().is_some_and(|(full, _)| {
+                same_given_names(full, &words, false)
+                    && person
+                        .iter()
+                        .all(|(other, _)| same_given_names(other, &words, true))
+            })
+        });
+        match (fitting.next(), fitting.next()) {
+            (Some(person), None) => person.push((words, name)),
+            (Some(_), Some(_)) => {} // could be either person
+            (None, _) => people.push(vec![(words, name)]),
+        }
+    }
+    people
+        .into_iter()
+        .map(|person| person.into_iter().map(|(_, name)| name).collect())
+        .collect()
+}
+
+/// The words of a name's given part in lowercase, without accents or markup.
+fn given_words(name: &str) -> Vec<String> {
+    let given = crate::util::author::split_person(name).given;
+    crate::bib::dedup::normalize_title(&given)
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .map(|w| w.chars().map(nucleo_matcher::chars::normalize).collect())
+        .collect()
+}
+
+/// Whether two lists of given names can belong to one person, comparing them
+/// word by word as far as both go. An initial fits any word starting with it;
+/// with `ignore_initials` it fits every word.
+fn same_given_names(a: &[String], b: &[String], ignore_initials: bool) -> bool {
+    a.iter().zip(b).all(|(a, b)| {
+        let (long, short) = if a.chars().count() >= b.chars().count() {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let (l, s) = (long.chars().count(), short.chars().count());
+        if s == 1 && l > 1 && ignore_initials {
+            return true;
+        }
+        // Dan / Daniel, but not Jan / Jane.
+        let shortened = long.starts_with(short.as_str()) && (s == 1 || l == s || l >= s + 2);
+        // Slips such as `onathan`. Short names are too often one letter apart.
+        let misspelled = s >= 5 && {
+            let chars = |w: &str| w.chars().collect::<Vec<char>>();
+            long.contains(short.as_str())
+                || crate::bib::dedup::bounded_levenshtein(&chars(long), &chars(short), 1).is_some()
+        };
+        shortened || misspelled
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn split(names: &[&str]) -> Vec<Vec<String>> {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        split_by_person(&names)
+    }
+
+    #[test]
+    fn different_given_names_are_different_people() {
+        for (a, b) in [
+            ("Smith, John", "Smith, Jane A."),
+            ("Smith, J. A.", "Smith, J. B."),
+            ("Smith, Jan", "Smith, Jane"),
+        ] {
+            assert_eq!(split(&[a, b]).len(), 2, "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn forms_of_one_name_stay_together() {
+        for (a, b) in [
+            ("Smith, John A.", "J. Smith"),
+            ("Smith, John", "Smith, J. A."),
+            ("Smith, Jos{\\'e}", "Smith, Jose"),
+            ("Smith, Jonathan", "Smith, onathan"),
+            ("Smith, Dan", "Smith, Daniel"),
+        ] {
+            assert_eq!(split(&[a, b]).len(), 1, "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn an_initial_that_fits_two_people_is_left_out() {
+        assert_eq!(
+            split(&["Smith, J.", "Smith, John", "Smith, Jane", "Smith, Jane B."]),
+            [vec!["Smith, Jane B.", "Smith, Jane"], vec!["Smith, John"]]
+        );
     }
 }

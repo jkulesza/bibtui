@@ -442,7 +442,7 @@ fn title_similarity(a: &[char], b: &[char], threshold: f64) -> Option<f64> {
 }
 
 /// Levenshtein distance, or `None` if it exceeds `max`.
-fn bounded_levenshtein(a: &[char], b: &[char], max: usize) -> Option<usize> {
+pub(crate) fn bounded_levenshtein(a: &[char], b: &[char], max: usize) -> Option<usize> {
     if a.len().abs_diff(b.len()) > max {
         return None;
     }

@@ -17,6 +17,7 @@
 - **Fix: undo no longer leaves a duplicate key unrepaired**: the next save kept the duplicate in the file, and the one after it was refused.
 - **Fix: a read-only `.bib` file is not overwritten**: the first save replaced it and every later one failed on the backup. Use `:w!` to write it anyway.
 - **Fix: a value that cannot be saved is no longer lost**: moving to another field with `Down` or `j` dropped the text although the message said "Not saved". The editor now stays on it.
+- **Fix: name disambiguation keeps different people apart**: `Smith, John` and `Smith, Jane A.` were offered as one person because their initials agree. `Smith, J.` is left out when it could be either.
 
 ### 0.72.2
 
