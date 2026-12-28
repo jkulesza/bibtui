@@ -550,6 +550,7 @@ impl App {
             });
         }
         plan.staged.restore(self);
+        self.duplicated_raw.clear();
         self.refresh_view();
         self.saved_contents = Some(plan.output.into_bytes());
         self.save_generation = Some(self.undo_stack.len());
@@ -672,14 +673,38 @@ impl App {
             && crate::util::journal::abbreviate_journal(full, &cfg.journal_abbreviations) != journal
     }
 
+    /// The entry in the file that `entry` was read from or duplicated from.
+    fn raw_source(&self, entry: &Entry) -> Option<&RawEntry> {
+        match self.database.raw_file.items.get(entry.raw_index) {
+            Some(RawItem::Entry(raw)) => Some(raw),
+            Some(_) => None,
+            // A new entry: the one it shares the most values with. Only values
+            // that are still equal are taken over, so a wrong guess does no harm.
+            None => self
+                .duplicated_raw
+                .iter()
+                .map(|raw| {
+                    let shared = raw
+                        .fields
+                        .iter()
+                        .filter(|f| entry.fields.get(&f.name) == Some(&f.resolved))
+                        .count();
+                    (shared, raw)
+                })
+                .filter(|(shared, _)| *shared > 0)
+                .max_by_key(|(shared, _)| *shared)
+                .map(|(_, raw)| raw),
+        }
+    }
+
     /// Fields of `entry` still holding the value of an `@String` reference or
     /// `#` concatenation from the file. Save actions leave these alone: the
     /// value comes from the expression (an abbreviation or escape belongs in
     /// the `@String` definition), and rewriting it would replace the
     /// reference with a literal copy.
     fn unchanged_expression_fields(&self, entry: &Entry) -> std::collections::HashSet<String> {
-        match self.database.raw_file.items.get(entry.raw_index) {
-            Some(RawItem::Entry(raw)) => raw
+        match self.raw_source(entry) {
+            Some(raw) => raw
                 .fields
                 .iter()
                 .filter(|f| f.value.is_expression())
@@ -799,11 +824,12 @@ impl App {
         // @Comment blocks.
         for key in new_keys {
             if let Some(entry) = self.database.entries.get(&key) {
+                let original = self.raw_source(entry).cloned();
                 let serialized = serialize_entry_with(
                     entry,
                     self.config.save.align_fields,
                     sort_fields,
-                    None,
+                    original.as_ref(),
                     newline,
                 );
                 let insert_pos = self
@@ -826,7 +852,7 @@ impl App {
                     RawItem::Entry(RawEntry {
                         entry_type: entry.entry_type.display_name().to_string(),
                         citation_key: entry.citation_key.clone(),
-                        fields: merged_raw_fields(entry, None),
+                        fields: merged_raw_fields(entry, original.as_ref()),
                         raw_text: serialized,
                     }),
                 );

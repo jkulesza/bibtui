@@ -148,6 +148,8 @@ pub struct App {
     pub sort: SortConfig,
     /// The configured default the last time `sort` was set to it.
     pub(super) applied_default_sort: SortConfig,
+    /// File text of the entries duplicated since the last save.
+    duplicated_raw: Vec<RawEntry>,
 
     // Pending action context
     pending_action: Option<PendingAction>,
@@ -370,6 +372,7 @@ impl App {
             sorted_keys,
             sort: default_sort.clone(),
             applied_default_sort: default_sort,
+            duplicated_raw: Vec::new(),
             pending_action: None,
             path_completions: Vec::new(),
             path_completion_idx: 0,
@@ -466,6 +469,7 @@ impl App {
             sorted_keys,
             sort: default_sort.clone(),
             applied_default_sort: default_sort,
+            duplicated_raw: Vec::new(),
             pending_action: Some(PendingAction::NewFile),
             path_completions: Vec::new(),
             path_completion_idx: 0,
@@ -1877,6 +1881,11 @@ impl App {
             if let Some(entry) = self.database.entries.get(&key).cloned() {
                 // Never overwrite an existing entry (e.g. duplicating twice).
                 let new_key = self.unique_citekey(&format!("{}_copy", key), "");
+                // Remember how the values are written, to keep `@String` names.
+                if let Some(RawItem::Entry(raw)) = self.database.raw_file.items.get(entry.raw_index)
+                {
+                    self.duplicated_raw.push(raw.clone());
+                }
                 let mut new_entry = entry;
                 new_entry.citation_key = new_key.clone();
                 new_entry.dirty = true;

@@ -638,3 +638,16 @@ fn a_file_with_windows_line_breaks_keeps_them() {
         "{text:?}"
     );
 }
+
+#[test]
+fn a_duplicated_entry_keeps_its_string_references() {
+    let bib = "@String{nse = {Nucl. Sci. & Eng.}}\n\n@Article{k,\n  journal = nse,\n  title = \"T\" # { U},\n  year = {2020},\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    app.handle_action(Action::DuplicateEntry);
+    set_field(&mut app, "k_copy", "title", "Other");
+    assert!(app.save(), "{:?}", app.status_message);
+    let text = on_disk(&app);
+    let copy = &text[text.find("@Article{k_copy").unwrap()..];
+    assert!(copy.contains("= nse,"), "{text}");
+    assert!(copy.contains("{Other}"), "{text}");
+}

@@ -34,6 +34,7 @@
 - **Fix: `:abbr` in citation key templates counts words such as `{MCNP}` and `(Annual)`**: they were left out. Keys using it may change when they are next regenerated.
 - **Fix: files with Windows line breaks keep them**: changed entries were written with Unix line breaks, which left the file mixed.
 - **Fix: `@String` names such as `phys:rev` work**: the definition was skipped, and entries using it were not shown.
+- **Fix: duplicating an entry keeps its `@String` references**: the copy had their text instead of `journal = nse`.
 
 ### 0.72.2
 
