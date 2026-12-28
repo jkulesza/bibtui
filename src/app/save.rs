@@ -10,6 +10,8 @@ pub(super) enum SaveError {
         "Save refused: bibliography changed outside bibtui; reload it, or use :w! to overwrite (the external version is kept in .bib.bak)"
     )]
     ExternalChange,
+    #[error("Save refused: {} is read-only; use :w! to write it anyway", .0.display())]
+    ReadOnly(PathBuf),
     #[error("Save failed: {0}")]
     Plan(String),
 
@@ -388,6 +390,10 @@ impl App {
                 .map_err(SaveError::Write)?
         } else {
             self.verify_disk_contents(&self.saved_contents)?;
+            // Saving replaces the file, which its own permissions do not stop.
+            if std::fs::metadata(&self.bib_path).is_ok_and(|m| m.permissions().readonly()) {
+                return Err(SaveError::ReadOnly(self.bib_path.clone()));
+            }
             self.saved_contents.clone()
         };
         let overrides_external = baseline != self.saved_contents;

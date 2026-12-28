@@ -482,6 +482,7 @@ Case-only renames (`smith2020.pdf` → `Smith2020.pdf`) work on
 case-insensitive filesystems. A rename never overwrites an existing file:
 an attachment whose new name is taken keeps its old one, and the status line says so.
 If saving fails, completed attachment moves are reversed.
+A read-only `.bib` file is not written unless you use `:w!`.
 
 A failed save keeps the application open and the library marked unsaved, including
 with `:wq`; correct the error and retry. Before anything is written, the new file

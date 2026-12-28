@@ -15,7 +15,11 @@ pub(crate) trait SaveIo {
     }
 
     fn backup(&self, source: &Path, destination: &Path) -> io::Result<()> {
-        fs::copy(source, destination).map(|_| ())
+        // The copy takes over the permissions of the source, so the backup of a
+        // read-only library could not be replaced by the next one.
+        make_writable(destination)?;
+        fs::copy(source, destination)?;
+        make_writable(destination)
     }
 
     fn rename_attachment(&self, source: &Path, destination: &Path) -> io::Result<()> {
@@ -111,6 +115,25 @@ pub(crate) fn new_file_builder(prefix: &str) -> tempfile::Builder<'_, '_> {
         builder.permissions(fs::Permissions::from_mode(0o666));
     }
     builder
+}
+
+/// Let the owner write to `path` if it exists and is read-only.
+fn make_writable(path: &Path) -> io::Result<()> {
+    let Ok(metadata) = fs::metadata(path) else {
+        return Ok(());
+    };
+    let mut permissions = metadata.permissions();
+    if !permissions.readonly() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(permissions.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    permissions.set_readonly(false);
+    fs::set_permissions(path, permissions)
 }
 
 /// True when both paths name the same existing file.

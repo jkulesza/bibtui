@@ -530,3 +530,23 @@ fn a_repaired_duplicate_key_is_saved_after_an_undo() {
         assert!(on_disk(&app).contains("a_dup2"), "{}", on_disk(&app));
     }
 }
+
+#[test]
+fn a_read_only_library_is_only_written_on_request() {
+    let (mut app, _dir) = app_with(ONE, |c| c.general.backup_on_save = true);
+    let mut permissions = std::fs::metadata(&app.bib_path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&app.bib_path, permissions).unwrap();
+    set_field(&mut app, "k", "title", "A");
+    app.request_save(false);
+    let status = app.status_message.clone().unwrap();
+    assert!(status.contains("read-only; use :w!"), "{status}");
+    assert_eq!(on_disk(&app), ONE);
+    // The backup must not be read-only too, or the second save would fail.
+    for title in ["B", "C"] {
+        set_field(&mut app, "k", "title", title);
+        app.request_save_with(false, true);
+        assert!(!app.dirty, "{:?}", app.status_message);
+        assert!(on_disk(&app).contains(&format!("{{{title}}}")));
+    }
+}
