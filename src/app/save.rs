@@ -609,7 +609,8 @@ impl App {
 
         for (key, entry) in &self.database.entries {
             let expressions = self.unchanged_expression_fields(entry);
-            for t in compute_save_transforms(cfg, entry)
+            for t in self
+                .save_transforms(cfg, entry)
                 .into_iter()
                 .filter(|t| !expressions.contains(&t.field))
             {
@@ -624,6 +625,48 @@ impl App {
         }
 
         violations
+    }
+
+    /// [`compute_save_transforms`], where a `journal` changed since the last
+    /// save replaces the name kept in `journal_full` instead of being
+    /// overwritten by it.
+    fn save_transforms(
+        &self,
+        cfg: &crate::config::schema::SaveConfig,
+        entry: &Entry,
+    ) -> Vec<FieldTransform> {
+        if !cfg.save_action_abbreviate_journal || !self.journal_was_replaced(cfg, entry) {
+            return compute_save_transforms(cfg, entry);
+        }
+        let mut renamed = entry.clone();
+        let old_full = renamed.fields.shift_remove("journal_full");
+        let mut transforms = compute_save_transforms(cfg, &renamed);
+        if let Some(t) = transforms.iter_mut().find(|t| t.field == "journal_full") {
+            t.old_value = old_full.unwrap_or_default();
+        }
+        transforms
+    }
+
+    /// Whether `journal` was edited since the last save to something other than
+    /// a form of the name in `journal_full`, which was itself left alone.
+    fn journal_was_replaced(&self, cfg: &crate::config::schema::SaveConfig, entry: &Entry) -> bool {
+        let Some(RawItem::Entry(raw)) = self.database.raw_file.items.get(entry.raw_index) else {
+            return false;
+        };
+        let saved = |name: &str| {
+            raw.fields
+                .iter()
+                .find(|f| f.name.eq_ignore_ascii_case(name))
+                .map(|f| f.resolved.as_str())
+        };
+        let current = |name: &str| entry.fields.get(name).map(String::as_str);
+        let (Some(journal), Some(full)) = (current("journal"), current("journal_full")) else {
+            return false;
+        };
+        journal != full
+            && saved("journal") != Some(journal)
+            && saved("journal_full") == Some(full)
+            && crate::util::journal::abbreviate_journal(full, &cfg.journal_abbreviations) != journal
     }
 
     /// Fields of `entry` still holding the value of an `@String` reference or
@@ -657,7 +700,7 @@ impl App {
             let transforms: Vec<FieldTransform> = match self.database.entries.get(key) {
                 Some(e) => {
                     let expressions = self.unchanged_expression_fields(e);
-                    compute_save_transforms(&cfg, e)
+                    self.save_transforms(&cfg, e)
                         .into_iter()
                         .filter(|t| !expressions.contains(&t.field))
                         .collect()

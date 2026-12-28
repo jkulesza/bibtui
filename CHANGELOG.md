@@ -23,6 +23,7 @@
 - **Fix: CSL-JSON and RIS exports no longer contain LaTeX**: `M{\"u}ller`, `\&` and `{IEEE}` were exported as written, and are now `Müller`, `&` and `IEEE`.
 - **Fix: `×` and `±` are saved as valid LaTeX**: `\times{}` and `\pm{}` were written without the math mode they need.
 - **Fix: links in `\url{…}` survive saving**: `_`, `%` and `&` in them were escaped, which broke the address. The same goes for `\href`, `\nolinkurl` and `\path`.
+- **Fix: changing the journal is no longer undone on save**: with `save_action_abbreviate_journal`, `journal` was rebuilt from the old `journal_full`.
 
 ### 0.72.2
 

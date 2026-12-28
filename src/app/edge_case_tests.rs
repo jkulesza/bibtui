@@ -573,3 +573,20 @@ fn moving_on_from_an_invalid_value_keeps_the_draft() {
             .any(|e| e.fields["title"] == "Draft"));
     }
 }
+
+#[test]
+fn an_edited_journal_replaces_the_full_name() {
+    let bib = "@Article{k,\n  journal = {Nuclear Technology},\n  journal_full = {Nuclear Technology},\n}\n";
+    let (mut app, _dir) = app_with(bib, |c| c.save.save_action_abbreviate_journal = true);
+    set_field(&mut app, "k", "journal", "Physical Review Letters");
+    assert!(app.save(), "{:?}", app.status_message);
+    let fields = &app.database.entries["k"].fields;
+    assert_eq!(fields["journal_full"], "Physical Review Letters");
+    assert_eq!(fields["journal_abbrev"], "Phys. Rev. Lett.");
+    assert_ne!(fields["journal"], "Nuclear Technology");
+    // An abbreviation of the same journal does not replace the full name.
+    set_field(&mut app, "k", "journal", "Phys. Rev. Lett.");
+    assert!(app.save(), "{:?}", app.status_message);
+    let fields = &app.database.entries["k"].fields;
+    assert_eq!(fields["journal_full"], "Physical Review Letters");
+}
