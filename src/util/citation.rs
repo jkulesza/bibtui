@@ -412,22 +412,57 @@ fn build_initials(given: &str) -> String {
         .join(" ")
 }
 
-fn abbrev_month(month: &str) -> &'static str {
-    match month.to_lowercase().trim() {
-        "jan" | "january" => "Jan.",
-        "feb" | "february" => "Feb.",
-        "mar" | "march" => "Mar.",
-        "apr" | "april" => "Apr.",
-        "may" => "May",
-        "jun" | "june" => "Jun.",
-        "jul" | "july" => "Jul.",
-        "aug" | "august" => "Aug.",
-        "sep" | "sept" | "september" => "Sep.",
-        "oct" | "october" => "Oct.",
-        "nov" | "november" => "Nov.",
-        "dec" | "december" => "Dec.",
-        _ => "??.",
+/// The month as IEEE abbreviates it. Every month name in the text is
+/// shortened (`June/July`, `10 March`); text without one is kept as it is.
+fn abbrev_month(month: &str) -> String {
+    const MONTHS: [(&str, &str); 12] = [
+        ("january", "Jan."),
+        ("february", "Feb."),
+        ("march", "Mar."),
+        ("april", "Apr."),
+        ("may", "May"),
+        ("june", "Jun."),
+        ("july", "Jul."),
+        ("august", "Aug."),
+        ("september", "Sep."),
+        ("october", "Oct."),
+        ("november", "Nov."),
+        ("december", "Dec."),
+    ];
+    let month = month.trim();
+    if let Some((_, short)) = month
+        .parse::<usize>()
+        .ok()
+        .and_then(|n| MONTHS.get(n.checked_sub(1)?))
+    {
+        return short.to_string();
     }
+    let mut out = String::new();
+    let mut rest = month;
+    while !rest.is_empty() {
+        let word_end = rest
+            .find(|c: char| !c.is_alphabetic())
+            .unwrap_or(rest.len());
+        let (word, after) = rest.split_at(word_end);
+        let lower = word.to_lowercase();
+        let known = MONTHS.iter().find(|(name, _)| {
+            lower == name[..3] || lower == "sept" && *name == "september" || lower == *name
+        });
+        let after = match known {
+            Some((_, short)) => {
+                out.push_str(short);
+                after.strip_prefix('.').unwrap_or(after)
+            }
+            None => {
+                out.push_str(word);
+                after
+            }
+        };
+        let gap = after.find(char::is_alphabetic).unwrap_or(after.len());
+        out.push_str(&after[..gap]);
+        rest = &after[gap..];
+    }
+    out
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -939,6 +974,12 @@ mod tests {
         assert_eq!(abbrev_month("sep"), "Sep.");
         assert_eq!(abbrev_month("sept"), "Sep.");
         // Unknown
-        assert_eq!(abbrev_month("unknown"), "??.");
+        assert_eq!(abbrev_month("Spring"), "Spring");
+        // Several months, days and numbers
+        assert_eq!(abbrev_month("June/July"), "Jun./Jul.");
+        assert_eq!(abbrev_month("Jan.--Feb."), "Jan.--Feb.");
+        assert_eq!(abbrev_month("10 march"), "10 Mar.");
+        assert_eq!(abbrev_month("6"), "Jun.");
+        assert_eq!(abbrev_month("13"), "13");
     }
 }

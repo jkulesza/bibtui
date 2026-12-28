@@ -30,6 +30,7 @@
 - **Fix: links for DOIs with `#`, `<` or `>` work**: these characters were not encoded, so older DOIs opened the wrong page and could not be imported.
 - **Fix: braces are counted as in BibTeX**: a valid `{C:\}` made its entry unreadable, and an unbalanced `\{` was accepted in the editor. Files that already contain one still load.
 - **Fix: `:sort` no longer changes the default sort**: the next change of any setting stored the temporary sort as the default. `Esc` now returns to a default set during the session.
+- **Fix: citations show months such as `June/July`, `10 March` or `6`**: anything but a single month name was cited as `??.`.
 
 ### 0.72.2
 
