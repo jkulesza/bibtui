@@ -33,6 +33,7 @@
 - **Fix: citations show months such as `June/July`, `10 March` or `6`**: anything but a single month name was cited as `??.`.
 - **Fix: `:abbr` in citation key templates counts words such as `{MCNP}` and `(Annual)`**: they were left out. Keys using it may change when they are next regenerated.
 - **Fix: files with Windows line breaks keep them**: changed entries were written with Unix line breaks, which left the file mixed.
+- **Fix: `@String` names such as `phys:rev` work**: the definition was skipped, and entries using it were not shown.
 
 ### 0.72.2
 

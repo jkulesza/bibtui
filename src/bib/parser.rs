@@ -9,6 +9,12 @@ pub fn parse_bib_file(input: &str) -> Result<RawBibFile> {
     parser.parse_file()
 }
 
+/// Whether BibTeX allows `c` in the name of an `@String`. (`@` and `\` are
+/// allowed too, but there they are more likely a sign of damaged text.)
+fn is_name_char(c: char) -> bool {
+    !c.is_whitespace() && !c.is_control() && !"\"#%'(),={}@\\".contains(c)
+}
+
 struct Parser<'a> {
     input: &'a str,
     pos: usize,
@@ -281,9 +287,7 @@ impl<'a> Parser<'a> {
         };
         self.skip_whitespace();
 
-        let name = self
-            .take_while(|c| c.is_alphanumeric() || c == '_' || c == '-')
-            .to_string();
+        let name = self.take_while(is_name_char).to_string();
         self.skip_whitespace();
 
         if self.peek() != Some('=') {
@@ -446,9 +450,7 @@ impl<'a> Parser<'a> {
                 Ok(RawFieldValue::Quoted(content.to_string()))
             }
             Some(c) if c.is_alphanumeric() || c == '-' || c == '_' => {
-                let bare = self
-                    .take_while(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == '.')
-                    .to_string();
+                let bare = self.take_while(is_name_char).to_string();
                 Ok(RawFieldValue::Bare(bare))
             }
             other => bail!(
@@ -1116,5 +1118,15 @@ mod tests {
             assert_eq!(db.entries["a"].fields["note"], value[1..value.len() - 1]);
             assert_eq!(db.entries.len(), 2);
         }
+    }
+
+    #[test]
+    fn string_names_may_contain_punctuation() {
+        let input = "@String{phys:rev/a+b = {Phys. Rev.}}\n@Article{k,\n  journal = phys:rev/a+b # { A},\n  year = 1990,\n}\n";
+        let raw = parse_bib_file(input).unwrap();
+        assert!(raw.warnings.is_empty(), "{:?}", raw.warnings);
+        let db = build_database(raw);
+        assert_eq!(db.entries["k"].fields["journal"], "Phys. Rev. A");
+        assert_eq!(db.entries["k"].fields["year"], "1990");
     }
 }
