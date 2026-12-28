@@ -422,8 +422,27 @@ pub fn unicode_to_latex(s: &str) -> String {
         return s.to_string();
     }
     let mut result = String::with_capacity(s.len() * 2);
+    let mut in_math = false;
+    let mut previous = ' ';
     for c in s.chars() {
-        if let Some(latex) = char_to_latex(c) {
+        if c == '$' && previous != '\\' {
+            in_math = !in_math;
+        }
+        previous = c;
+        // These commands exist only in math mode.
+        let symbol = match c {
+            '×' => Some("\\times"),
+            '±' => Some("\\pm"),
+            _ => None,
+        };
+        if let Some(symbol) = symbol {
+            if in_math {
+                result.push_str(symbol);
+                result.push_str("{}");
+            } else {
+                result.push_str(&format!("${symbol}$"));
+            }
+        } else if let Some(latex) = char_to_latex(c) {
             result.push_str(latex);
         } else {
             result.push(c);
@@ -462,8 +481,6 @@ static UNICODE_TO_LATEX: &[(char, &str)] = &[
     ('\u{00AE}', "\\textregistered{}"), // ®
     ('\u{2122}', "\\texttrademark{}"),  // ™
     ('\u{00B0}', "\\textdegree{}"),     // °
-    ('\u{00D7}', "\\times{}"),          // ×  (multiplication sign)
-    ('\u{00B1}', "\\pm{}"),             // ±
     // ── Special letters ───────────────────────────────────────────────────────
     ('ß', "{\\ss}"),
     ('æ', "{\\ae}"),
@@ -1305,5 +1322,12 @@ mod tests {
         // A character not in the table is passed through as-is.
         // ☺ (U+263A) has no LaTeX mapping.
         assert_eq!(unicode_to_latex("☺"), "☺");
+    }
+
+    #[test]
+    fn math_symbols_are_written_in_math_mode() {
+        assert_eq!(unicode_to_latex("5 × 3"), r"5 $\times$ 3");
+        assert_eq!(unicode_to_latex("$5 × 3$ ± 1"), r"$5 \times{} 3$ $\pm$ 1");
+        assert_eq!(unicode_to_latex(r"\$5 ± 1"), r"\$5 $\pm$ 1");
     }
 }
