@@ -45,7 +45,71 @@ impl SearchEngine {
 }
 
 pub(super) struct CompiledQuery {
-    terms: Vec<(QueryTerm, Pattern)>,
+    terms: Vec<CompiledTerm>,
+}
+
+struct CompiledTerm {
+    term: QueryTerm,
+    pattern: Pattern,
+    /// Finds the term as written, `MCNP:` or `Fe:Cr`, when what precedes the
+    /// colon is not a field of the entry.
+    literal: Option<Pattern>,
+}
+
+/// Fields that `name:` always refers to. Any other name may be a custom field
+/// or just a word followed by a colon.
+const KNOWN_FIELDS: &[&str] = &[
+    "abstract",
+    "address",
+    "annote",
+    "author",
+    "booktitle",
+    "chapter",
+    "citation_key",
+    "citekey",
+    "comment",
+    "crossref",
+    "date",
+    "doi",
+    "edition",
+    "editor",
+    "entrytype",
+    "eprint",
+    "file",
+    "groups",
+    "howpublished",
+    "institution",
+    "isbn",
+    "issn",
+    "journal",
+    "key",
+    "keywords",
+    "month",
+    "note",
+    "number",
+    "organization",
+    "pages",
+    "publisher",
+    "school",
+    "series",
+    "title",
+    "type",
+    "url",
+    "volume",
+    "year",
+];
+
+/// A pattern matching `text` as a contiguous phrase, without regard to case.
+fn phrase_pattern(text: &str) -> Pattern {
+    let mut pattern = Pattern::default();
+    pattern.atoms.push(Atom::new(
+        text,
+        CaseMatching::Ignore,
+        Normalization::Smart,
+        AtomKind::Substring,
+        false,
+    ));
+    pattern
 }
 
 impl CompiledQuery {
@@ -54,15 +118,7 @@ impl CompiledQuery {
             .into_iter()
             .map(|term| {
                 let pattern = if term.quoted {
-                    let mut pattern = Pattern::default();
-                    pattern.atoms.push(Atom::new(
-                        &term.text,
-                        CaseMatching::Ignore,
-                        Normalization::Smart,
-                        AtomKind::Substring,
-                        false,
-                    ));
-                    pattern
+                    phrase_pattern(&term.text)
                 } else {
                     Pattern::new(
                         &term.text,
@@ -71,7 +127,11 @@ impl CompiledQuery {
                         AtomKind::Fuzzy,
                     )
                 };
-                (term, pattern)
+                CompiledTerm {
+                    literal: term.literal.as_deref().map(phrase_pattern),
+                    term,
+                    pattern,
+                }
             })
             .collect();
         Self { terms }
@@ -97,7 +157,7 @@ impl CompiledQuery {
         let all = self
             .terms
             .iter()
-            .any(|(term, _)| term.field.is_none())
+            .any(|t| t.term.field.is_none() || t.literal.is_some())
             .then(|| build_search_string(entry, None));
         self.score_values(
             |field| match field {
@@ -122,11 +182,21 @@ impl CompiledQuery {
         buf: &mut Vec<char>,
     ) -> Option<u32> {
         let mut total = 0u32;
-        for (term, pattern) in &self.terms {
+        for CompiledTerm {
+            term,
+            pattern,
+            literal,
+        } in &self.terms
+        {
+            let haystack = value(term.field.as_deref());
+            if let (true, Some(literal)) = (haystack.is_empty(), literal) {
+                let score = literal.score(Utf32Str::new(value(None), buf), matcher)?;
+                total = total.saturating_add(score);
+                continue;
+            }
             if term.text.is_empty() {
                 return None;
             }
-            let haystack = value(term.field.as_deref());
             if let Some(wanted) = term.presence {
                 if field_is_present(&term.text, haystack) != wanted {
                     return None;
@@ -170,6 +240,10 @@ pub fn highlight_terms(query: &str) -> Vec<HighlightTerm> {
     let mut phrase: Vec<String> = Vec::new();
     let mut qualified: Vec<HighlightTerm> = Vec::new();
     for term in parse_query(query) {
+        if let (true, Some(literal)) = (term.text.is_empty(), term.literal) {
+            phrase.push(literal); // `MCNP:` in `MCNP: A General Code`
+            continue;
+        }
         if term.text.is_empty() || term.presence.is_some() {
             continue;
         }
@@ -200,6 +274,8 @@ struct QueryTerm {
     /// Set for `has:name` (true) and `missing:name` (false): the term tests
     /// only whether `field` has a value. `field` and `text` are both the name.
     presence: Option<bool>,
+    /// The whole term when `field` may not be meant as one.
+    literal: Option<String>,
 }
 
 /// Whether a qualifier tests field presence, and for which outcome.
@@ -213,7 +289,8 @@ fn presence_qualifier(qualifier: &str) -> Option<bool> {
 
 /// Whitespace separates AND terms; double quotes retain a contiguous phrase.
 /// An unfinished quote consumes the rest, permitting incremental typing.
-/// Unknown qualifiers are custom field names. URLs remain unqualified text.
+/// Unknown qualifiers are custom field names, or plain text in entries without
+/// such a field. URLs remain unqualified text.
 fn parse_query(query: &str) -> Vec<QueryTerm> {
     let mut tokens = Vec::new();
     let mut token = String::new();
@@ -254,13 +331,16 @@ fn parse_query(query: &str) -> Vec<QueryTerm> {
                         text: name,
                         quoted,
                         presence: Some(wanted),
+                        literal: None,
                     };
                 }
                 if !field.is_empty()
                     && !value.starts_with("//")
                     && field.chars().all(|c| c.is_alphanumeric() || c == '_')
                 {
+                    let known = KNOWN_FIELDS.contains(&field.to_lowercase().as_str());
                     return QueryTerm {
+                        literal: (!known).then(|| text.clone()),
                         field: Some(field.to_lowercase()),
                         text: value.into(),
                         quoted,
@@ -273,6 +353,7 @@ fn parse_query(query: &str) -> Vec<QueryTerm> {
                 text,
                 quoted,
                 presence: None,
+                literal: None,
             }
         })
         .collect()
@@ -374,6 +455,7 @@ mod tests {
                 text: "smith".into(),
                 quoted: false,
                 presence: None,
+                literal: None,
             }]
         );
     }
@@ -387,6 +469,7 @@ mod tests {
                 text: "smith".into(),
                 quoted: false,
                 presence: None,
+                literal: None,
             }]
         );
     }
@@ -401,6 +484,7 @@ mod tests {
                 text: ":smith".into(),
                 quoted: false,
                 presence: None,
+                literal: None,
             }]
         );
     }
@@ -538,5 +622,50 @@ mod tests {
         assert_eq!(engine.search(&entries, "type:article").len(), 3);
         assert_eq!(engine.search(&entries, "smith").len(), 2);
         assert_eq!(engine.search(&entries, "smith 2020").len(), 1);
+    }
+
+    #[test]
+    fn a_word_followed_by_a_colon_is_found_as_text() {
+        let entry = |title: &str, extra: &[(&str, &str)]| {
+            let mut fields = IndexMap::new();
+            fields.insert("title".to_string(), title.to_string());
+            for (name, value) in extra {
+                fields.insert(name.to_string(), value.to_string());
+            }
+            Entry {
+                entry_type: EntryType::Misc,
+                citation_key: "k".into(),
+                fields,
+                group_memberships: vec![],
+                raw_index: 0,
+                dirty: false,
+            }
+        };
+        let entries = [
+            entry("MCNP: A General Code", &[]),
+            entry("Fe:Cr Alloys", &[]),
+            entry("Other", &[("status", "read")]),
+        ];
+        let entries: Vec<&Entry> = entries.iter().collect();
+        let find = |query: &str| -> Vec<usize> {
+            SearchEngine::new()
+                .search(&entries, query)
+                .into_iter()
+                .map(|(i, _)| i)
+                .collect()
+        };
+        assert_eq!(find("MCNP: A General"), [0]);
+        assert_eq!(find("fe:cr"), [1]);
+        assert_eq!(find("status:read"), [2]);
+        assert!(find("status:unread").is_empty());
+        // A field that is known stays a qualifier.
+        assert!(find("author:general").is_empty());
+        assert_eq!(
+            highlight_terms("MCNP: A General"),
+            [HighlightTerm {
+                field: None,
+                text: "MCNP: A General".into()
+            }]
+        );
     }
 }

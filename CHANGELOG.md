@@ -24,6 +24,7 @@
 - **Fix: `×` and `±` are saved as valid LaTeX**: `\times{}` and `\pm{}` were written without the math mode they need.
 - **Fix: links in `\url{…}` survive saving**: `_`, `%` and `&` in them were escaped, which broke the address. The same goes for `\href`, `\nolinkurl` and `\path`.
 - **Fix: changing the journal is no longer undone on save**: with `save_action_abbreviate_journal`, `journal` was rebuilt from the old `journal_full`.
+- **Fix: searching for a title with a colon finds it**: `MCNP: A General Code` was read as a search in a field called `mcnp`.
 
 ### 0.72.2
 

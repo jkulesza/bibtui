@@ -219,7 +219,8 @@ Search syntax:
   quote takes the rest of the input, so typing works incrementally)
 - `has:field` — entries where the field has a value; `missing:field` or `-has:field` —
   entries where it does not, e.g. `has:doi missing:file` (exact, not fuzzy)
-- Unknown qualifiers search custom fields; `key`/`citekey`/`citation_key` and
+- Unknown qualifiers search custom fields, or the text itself in entries without
+  such a field, so a pasted title like `MCNP: A General Code` is found; `key`/`citekey`/`citation_key` and
   `type`/`entrytype` are aliases; URLs and DOIs containing colons are literal text
 
 While a search is active, text in the results that exactly matches it
