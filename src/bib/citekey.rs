@@ -819,8 +819,10 @@ fn format_authors_for_key(authors: &[String]) -> String {
 
 /// First letter of each significant word, uppercased, joined without separator.
 fn abbreviate(name: &str) -> String {
+    // `{MCNP}` and `(Annual)` count by their first letter.
     name.split_whitespace()
-        .filter(|w| !is_function_word(w))
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !w.is_empty() && !is_function_word(w))
         .map(|w| {
             w.chars()
                 .next()
@@ -1780,6 +1782,14 @@ mod help_example_tests {
         assert_eq!(
             generate_citekey(r#"[auth][year:regex("^..","")]"#, &f),
             "Smith24"
+        );
+    }
+
+    #[test]
+    fn abbreviation_ignores_punctuation_around_words() {
+        assert_eq!(
+            abbreviate("Proc. {MCNP} Users (Annual) Meeting -- (The) 'Best' of 2020"),
+            "PMUAMB2"
         );
     }
 }
