@@ -11,6 +11,7 @@
 - **Fix: group names cannot contain braces**: an unmatched one made the whole group tree unreadable on the next load.
 - **Fix: `Tab` no longer erases typed text**: when the matching values differed in case (`Elsevier`, `elsevier Science`), completing `els` emptied the field.
 - **Fix: choosing a file or link returns to the detail view**: after the `o` or `w` picker the keys went to the entry list behind it, so `dd` offered to delete the entry.
+- **Fix: Ctrl with a letter no longer runs the plain key**: `Ctrl-D` deleted a field and `Ctrl-C` regenerated the citation key in the detail view, and `Ctrl-D` twice acted as `dd` in the list.
 
 ### 0.72.2
 

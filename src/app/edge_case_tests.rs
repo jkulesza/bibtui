@@ -441,3 +441,31 @@ fn picking_a_file_or_link_returns_to_the_detail_view() {
         assert!(!app.database.entries["k"].fields.contains_key("title"));
     }
 }
+
+fn press_ctrl(app: &mut App, c: char) {
+    app.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+}
+
+#[test]
+fn ctrl_does_not_run_the_command_of_the_plain_key() {
+    let (mut app, _dir) = app_with(ONE, |_| {});
+    press_ctrl(&mut app, 'd');
+    press_ctrl(&mut app, 'd');
+    press(&mut app, "d");
+    assert_eq!(app.mode, InputMode::Normal);
+    open_field(&mut app, "k", "title");
+    press_ctrl(&mut app, 'd');
+    press_ctrl(&mut app, 'c');
+    assert_eq!(app.database.entries["k"].fields["title"], "T");
+    app.handle_action(Action::EditField);
+    app.field_editor_state.as_mut().unwrap().editing_mode = EditingMode::Insert;
+    press_ctrl(&mut app, 'k');
+    // AltGr arrives as Ctrl and Alt on Windows and does type.
+    app.handle_key(KeyEvent::new(
+        KeyCode::Char('@'),
+        KeyModifiers::CONTROL | KeyModifiers::ALT,
+    ));
+    assert_eq!(app.field_editor_state.as_ref().unwrap().value, "@T");
+    press_ctrl(&mut app, 'u');
+    assert_eq!(app.field_editor_state.as_ref().unwrap().value, "T");
+}

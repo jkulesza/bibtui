@@ -34,7 +34,7 @@ use crate::tui::components::search_bar::SearchBarState;
 use crate::tui::components::settings::{SettingValue, SettingsState};
 use crate::tui::components::validate_results::{ValidateResultsState, Violation};
 use crate::tui::event::poll_event;
-use crate::tui::keybindings::{build_user_bindings, map_key, InputMode};
+use crate::tui::keybindings::{build_user_bindings, is_ctrl_key, map_key, InputMode};
 use crate::tui::screens::edit_screen::render_edit_screen;
 use crate::tui::screens::main_screen::{render_main_screen, Focus};
 use crate::tui::screens::settings_screen::render_settings_screen;
@@ -578,7 +578,7 @@ impl App {
         // non-char keys (arrows, Esc, …) reset both slots.
         if !repeat {
             match key.code {
-                KeyCode::Char(c) => {
+                KeyCode::Char(c) if !is_ctrl_key(&key) => {
                     self.second_last_key = self.last_key;
                     self.last_key = Some(c);
                 }

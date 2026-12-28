@@ -14,6 +14,11 @@ pub fn map_key(
     is_message_dialog: bool,
     edit_normal: bool,
 ) -> Option<Action> {
+    if let KeyCode::Char(c) = key.code {
+        if is_ctrl_key(&key) && !is_ctrl_command(c, mode, edit_normal) {
+            return None;
+        }
+    }
     match mode {
         InputMode::Normal => map_normal_key(key, last_key),
         InputMode::Search => map_search_key(key),
@@ -29,6 +34,22 @@ pub fn map_key(
         InputMode::DedupReview => map_dedup_review_key(key),
         InputMode::DedupMerge => map_dedup_merge_key(key),
         InputMode::Help => Some(Action::CloseHelp),
+    }
+}
+
+/// Whether Ctrl is held. AltGr is reported as Ctrl and Alt on Windows, where
+/// it types characters such as `{` and `@`, so that does not count.
+pub fn is_ctrl_key(key: &KeyEvent) -> bool {
+    key.modifiers.contains(KeyModifiers::CONTROL) && !key.modifiers.contains(KeyModifiers::ALT)
+}
+
+/// Whether Ctrl with `c` is a built-in command in `mode`. Any other Ctrl key
+/// does nothing, rather than what the letter alone would do.
+fn is_ctrl_command(c: char, mode: &InputMode, edit_normal: bool) -> bool {
+    match mode {
+        InputMode::Editing => !edit_normal && matches!(c, 'a' | 'e' | 'w' | 'u'),
+        InputMode::Help | InputMode::CitationPreview => true, // any key closes these
+        _ => matches!(c, 'f' | 'b'),
     }
 }
 
