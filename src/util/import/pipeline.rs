@@ -115,7 +115,7 @@ fn apply_publisher_corrections(entry: &mut ImportedEntry) {
 fn unpaywall_pdf_url(doi: &str, email: &str, http: &dyn HttpTransport) -> Option<String> {
     let url = format!(
         "https://api.unpaywall.org/v2/{}?email={}",
-        doi,
+        crate::util::open::encode_doi(doi),
         super::crossref::urlencoding_simple(email)
     );
     let json = http.get(&url, OPTIONAL_TIMEOUT).ok()?.json().ok()?;

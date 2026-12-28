@@ -284,8 +284,28 @@ pub fn doi_to_url(doi: &str) -> String {
     if doi.starts_with("http://") || doi.starts_with("https://") {
         doi.to_string()
     } else {
-        format!("https://doi.org/{}", doi)
+        format!("https://doi.org/{}", encode_doi(doi))
     }
+}
+
+/// Percent-encode the characters of a DOI that would end or change the path
+/// of a URL, as in `10.1002/(SICI)1097-0258(19980815)17:15<1661::AID-SIM>3.0`
+/// followed by `.CO;2-#`. An already encoded `%3C` is kept.
+pub fn encode_doi(doi: &str) -> String {
+    let bytes = doi.as_bytes();
+    let mut encoded = String::with_capacity(doi.len());
+    for (i, &b) in bytes.iter().enumerate() {
+        let is_escape = b == b'%'
+            && bytes
+                .get(i + 1..i + 3)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit));
+        if b.is_ascii_alphanumeric() || b"-._~/:;,()+@!$'*=&".contains(&b) || is_escape {
+            encoded.push(char::from(b));
+        } else {
+            encoded.push_str(&format!("%{b:02X}"));
+        }
+    }
+    encoded
 }
 
 /// Open a local file with the OS-default application.
@@ -1027,5 +1047,14 @@ mod tests {
                 file_type: "PDF".into(),
             },
         ]);
+    }
+
+    #[test]
+    fn dois_are_encoded_in_links() {
+        assert_eq!(
+            doi_to_url("10.1002/(SICI)1(1)17:15<16::AID-S>3.0.CO;2-#"),
+            "https://doi.org/10.1002/(SICI)1(1)17:15%3C16::AID-S%3E3.0.CO;2-%23"
+        );
+        assert_eq!(encode_doi("10.1/a%3Cb%z?é"), "10.1/a%3Cb%25z%3F%C3%A9");
     }
 }

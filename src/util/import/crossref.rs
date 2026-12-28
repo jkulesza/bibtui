@@ -51,7 +51,10 @@ impl Fetcher for CrossrefFetcher {
         let doi = Self::extract_doi(doi_or_url)
             .ok_or_else(|| ImportError::NoMatch(doi_or_url.to_string()))?;
 
-        let url = format!("https://api.crossref.org/works/{}", doi);
+        let url = format!(
+            "https://api.crossref.org/works/{}",
+            crate::util::open::encode_doi(&doi)
+        );
         let json = http.get(&url, super::http::REQUEST_TIMEOUT)?.json()?;
 
         let work = json
