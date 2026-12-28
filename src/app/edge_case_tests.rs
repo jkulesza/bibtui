@@ -327,3 +327,25 @@ fn an_import_with_unbalanced_braces_can_be_saved() {
     assert_eq!(app.database.entries[&key].fields["abstract"], "Let x be");
     assert!(app.save(), "{:?}", app.status_message);
 }
+
+#[test]
+fn a_new_library_cannot_take_over_an_existing_file() {
+    let (existing, _dir) = app_with(ONE, |_| {});
+    let path = existing.bib_path.clone();
+    let mut app = App::new_empty(default_config()).unwrap();
+    // The `.bib` extension is added before the check.
+    let typed = path.with_extension("").display().to_string();
+    app.field_editor_state.as_mut().unwrap().value = typed;
+    app.handle_action(Action::ConfirmEdit);
+    let status = app.status_message.clone().unwrap();
+    assert!(status.contains("already exists"), "{status}");
+    assert_eq!(app.mode, InputMode::Editing);
+    assert!(matches!(app.pending_action, Some(PendingAction::NewFile)));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), ONE);
+    // Another name still works.
+    let new = path.with_file_name("new.bib");
+    app.field_editor_state.as_mut().unwrap().value = new.display().to_string();
+    app.handle_action(Action::ConfirmEdit);
+    assert_eq!(app.mode, InputMode::Normal);
+    assert!(new.exists());
+}

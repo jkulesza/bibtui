@@ -114,7 +114,21 @@ impl App {
             format!("{}.bib", path_str)
         };
 
-        self.bib_path = PathBuf::from(expand_tilde(&path_str));
+        let path = PathBuf::from(expand_tilde(&path_str));
+        if std::fs::symlink_metadata(&path).is_ok() {
+            // Binding this empty library to an existing file would leave `:w!`
+            // one step away from emptying it.
+            self.status_message = Some(format!(
+                "{path_str} already exists: enter another name, or cancel and open it with `bibtui {path_str}`"
+            ));
+            self.field_editor_state =
+                Some(FieldEditorState::for_path("Save new library as", &path_str));
+            self.pending_action = Some(PendingAction::NewFile);
+            self.mode = InputMode::Editing;
+            return;
+        }
+
+        self.bib_path = path;
         self.mode = InputMode::Normal;
         self.save(); // writes the (empty) file to disk
     }
