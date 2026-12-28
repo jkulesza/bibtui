@@ -86,10 +86,14 @@ impl SaveIo for FileSaveIo {
         let mut temporary = new_file_builder(".bibtui-").tempfile_in(parent)?;
         temporary.write_all(contents)?;
         temporary.flush()?;
-        if let Ok(metadata) = fs::metadata(path) {
-            temporary
-                .as_file()
-                .set_permissions(metadata.permissions())?;
+        let permissions = fs::metadata(path).ok().map(|m| m.permissions());
+        // Windows neither replaces a read-only file nor deletes a read-only
+        // temporary one, so there the attribute is off until the rename is done.
+        let read_only = permissions
+            .clone()
+            .filter(|p| cfg!(windows) && p.readonly());
+        if let (Some(permissions), None) = (permissions, &read_only) {
+            temporary.as_file().set_permissions(permissions)?;
         }
         temporary.as_file().sync_all()?;
         // std::fs::rename uses POSIX rename semantics on Windows 10+, so it can
@@ -97,7 +101,18 @@ impl SaveIo for FileSaveIo {
         // tempfile's MoveFileExW-based persist cannot. If the rename fails, the
         // TempPath is dropped and the temporary file removed.
         let temporary = temporary.into_temp_path();
-        fs::rename(&temporary, path)?;
+        if read_only.is_some() {
+            make_writable(path)?;
+        }
+        let renamed = fs::rename(&temporary, path);
+        if let Some(read_only) = read_only {
+            // Also after a failed rename, which leaves the old file in place.
+            let restored = fs::set_permissions(path, read_only);
+            renamed?;
+            restored?;
+        } else {
+            renamed?;
+        }
         // Already renamed into place: just stop the TempPath from deleting it.
         let _ = temporary.keep();
         Ok(())

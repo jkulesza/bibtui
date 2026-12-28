@@ -1,5 +1,9 @@
 # Changelog
 
+### 0.73.1
+
+- **Fix: `:w!` writes a read-only `.bib` file on Windows**: it failed with "Access is denied", because Windows does not let a rename replace a read-only file. The file stays read-only afterwards.
+
 ### 0.73.0
 
 - **One macOS download**: releases now have a single universal binary for Apple Silicon and Intel, `bibtui-<version>-macos-universal.tar.gz`, instead of one archive for each. Building both in one job also means a release waits for one macOS runner rather than two; 0.72.2 was held up when GitHub could not supply the second.
