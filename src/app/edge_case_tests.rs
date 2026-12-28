@@ -505,3 +505,28 @@ fn keys_can_be_unbound_and_capitals_bound() {
         app.handle_action(Action::DialogCancel);
     }
 }
+
+#[test]
+fn a_repaired_duplicate_key_is_saved_after_an_undo() {
+    let bib = "@Misc{a,\n  title = {One},\n}\n\n@Misc{a,\n  title = {Two},\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    let edit = |app: &mut App, key: &str, value: &str| {
+        open_field(app, key, "title");
+        app.handle_action(Action::EditField);
+        app.field_editor_state.as_mut().unwrap().value = value.into();
+        // Keep the key: the test is about the one given while loading.
+        app.config
+            .citekey
+            .templates
+            .insert("misc".into(), key.to_string());
+        app.handle_action(Action::ConfirmEdit);
+        app.handle_action(Action::CloseDetail);
+    };
+    edit(&mut app, "a_dup2", "X");
+    app.undo();
+    for value in ["Y", "Z"] {
+        edit(&mut app, "a", value);
+        assert!(app.save(), "{:?}", app.status_message);
+        assert!(on_disk(&app).contains("a_dup2"), "{}", on_disk(&app));
+    }
+}

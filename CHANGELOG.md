@@ -14,6 +14,7 @@
 - **Fix: Ctrl with a letter no longer runs the plain key**: `Ctrl-D` deleted a field and `Ctrl-C` regenerated the citation key in the detail view, and `Ctrl-D` twice acted as `dd` in the list.
 - **Fix: a finished key sequence no longer runs into the next**: in the field editor `fd` followed by `w` deleted a word, as if `dw` had been typed.
 - **Fix: custom key bindings can unbind keys and tell `G` from `g`**: `"None"` left the built-in command in place, and a binding for a capital letter applied to the lowercase one.
+- **Fix: undo no longer leaves a duplicate key unrepaired**: the next save kept the duplicate in the file, and the one after it was refused.
 
 ### 0.72.2
 

@@ -2777,10 +2777,15 @@ impl App {
         self.dirty = self.save_generation != Some(self.undo_stack.len());
 
         // If we've returned to the exact saved state, clear per-entry dirty flags
-        // too so the entry-list indicator disappears.
+        // too so the entry-list indicator disappears. A duplicate key repaired
+        // while loading is not in the file yet and still has to be written.
         if !self.dirty {
+            let items = &self.database.raw_file.items;
             for entry in self.database.entries.values_mut() {
-                entry.dirty = false;
+                entry.dirty = matches!(
+                    items.get(entry.raw_index),
+                    Some(RawItem::Entry(raw)) if raw.citation_key != entry.citation_key
+                );
             }
         }
     }
