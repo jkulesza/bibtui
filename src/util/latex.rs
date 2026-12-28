@@ -89,8 +89,25 @@ static SPECIAL_CHARS: &[(&str, &str)] = &[
 
 fn render_accents(s: &str) -> String {
     let mut result = s.to_string();
+    if !s.contains('\\') {
+        return result;
+    }
     for (from, to) in ACCENTS {
         result = result.replace(from, to);
+    }
+    // The same accents without the outer braces: `caf\'{e}`, `caf\'e`. A
+    // dotless i takes the place of the letter: `\'\i`, `\'{\i}`.
+    for (from, to) in ACCENTS {
+        if !result.contains('\\') {
+            break;
+        }
+        let bare = &from[1..from.len() - 1];
+        result = result.replace(bare, to);
+        if bare.contains('i') {
+            for dotless in ["ı", "\\i"] {
+                result = result.replace(&bare.replace('i', dotless), to);
+            }
+        }
     }
     result
 }
@@ -895,5 +912,15 @@ mod tests {
         // remaining content and return rather than looping forever
         let result = render_latex("\\textit{unclosed");
         assert!(result.contains("unclosed"));
+    }
+
+    #[test]
+    fn accents_without_outer_braces_are_rendered() {
+        assert_eq!(
+            render_latex(r#"Caf\'{e} caf\'e M\"{u}ller Fran\c{c}ois Erd\H{o}s"#),
+            "Café café Müller François Erdős"
+        );
+        assert_eq!(render_latex(r"Mart\'{\i}n Mart\'\i n"), "Martín Martí n");
+        assert_eq!(render_latex(r"{\'E}cole"), "École");
     }
 }

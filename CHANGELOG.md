@@ -19,6 +19,7 @@
 - **Fix: a value that cannot be saved is no longer lost**: moving to another field with `Down` or `j` dropped the text although the message said "Not saved". The editor now stays on it.
 - **Fix: name disambiguation keeps different people apart**: `Smith, John` and `Smith, Jane A.` were offered as one person because their initials agree. `Smith, J.` is left out when it could be either.
 - **Fix: open-access PDFs are found again**: Unpaywall refuses requests without a real email address, so every lookup failed silently. Set yours in the new `import.unpaywall_email`; until then Unpaywall is not contacted.
+- **Fix: accents such as `\'{e}` are shown as Unicode**: only the form with outer braces, `{\'{e}}`, was.
 
 ### 0.72.2
 
