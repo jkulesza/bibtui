@@ -35,6 +35,7 @@
 - **Fix: files with Windows line breaks keep them**: changed entries were written with Unix line breaks, which left the file mixed.
 - **Fix: `@String` names such as `phys:rev` work**: the definition was skipped, and entries using it were not shown.
 - **Fix: duplicating an entry keeps its `@String` references**: the copy had their text instead of `journal = nse`.
+- **Fix: renaming a key updates `xref`, `xdata`, `related` and `entryset`**: only `crossref` followed the new key.
 
 ### 0.72.2
 

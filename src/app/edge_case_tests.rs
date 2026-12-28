@@ -651,3 +651,16 @@ fn a_duplicated_entry_keeps_its_string_references() {
     assert!(copy.contains("= nse,"), "{text}");
     assert!(copy.contains("{Other}"), "{text}");
 }
+
+#[test]
+fn renaming_a_key_updates_every_field_that_refers_to_it() {
+    let bib = "@Misc{old,\n  title = {T},\n}\n@Misc{k,\n  xref = {old},\n  related = {older, old},\n  note = {old},\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    let mapping = std::collections::HashMap::from([("old".to_string(), "new".to_string())]);
+    let undo = app.update_key_references(&mapping);
+    assert_eq!(undo.len(), 2);
+    let fields = &app.database.entries["k"].fields;
+    assert_eq!(fields["xref"], "new");
+    assert_eq!(fields["related"], "older, new");
+    assert_eq!(fields["note"], "old");
+}

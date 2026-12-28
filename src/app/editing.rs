@@ -839,14 +839,26 @@ impl App {
     ) -> Vec<UndoItem> {
         let mut undo = Vec::new();
         for (key, entry) in &mut self.database.entries {
-            if let Some(old) = entry.fields.get("crossref").cloned() {
-                if let Some(new) = mapping.get(&old) {
+            // Apart from the first, these are biblatex fields, which may list several keys.
+            for field in ["crossref", "xref", "xdata", "related", "entryset"] {
+                let Some(old) = entry.fields.get(field).cloned() else {
+                    continue;
+                };
+                let new = old
+                    .split(',')
+                    .map(|part| match mapping.get(part.trim()) {
+                        Some(new) => part.replace(part.trim(), new),
+                        None => part.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if new != old {
                     undo.push(UndoItem::FieldChanged {
                         entry_key: key.clone(),
-                        field_name: "crossref".into(),
+                        field_name: field.into(),
                         old_value: Some(old),
                     });
-                    entry.fields.insert("crossref".into(), new.clone());
+                    entry.fields.insert(field.into(), new);
                     entry.dirty = true;
                 }
             }
