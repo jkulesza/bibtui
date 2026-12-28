@@ -9,19 +9,12 @@ use super::parser::{build_database, parse_bib_file};
 
 /// Why a field value cannot be written inside `{...}`, or `None` if it can.
 ///
-/// Mirrors the parser: braces must balance, and a backslash escapes the next
-/// character (so `\{` and `\}` are literal and a trailing `\` would escape
-/// the closing brace).
+/// Braces must balance as BibTeX counts them: a backslash before one makes no
+/// difference (so `\{` needs a `\}`, and `C:\` is fine).
 pub fn value_syntax_error(value: &str) -> Option<String> {
     let mut depth = 0usize;
-    let mut chars = value.chars();
-    while let Some(c) = chars.next() {
+    for c in value.chars() {
         match c {
-            '\\' => {
-                if chars.next().is_none() {
-                    return Some("ends with an unescaped backslash".into());
-                }
-            }
             '{' => depth += 1,
             '}' => {
                 if depth == 0 {
@@ -39,20 +32,14 @@ pub fn value_syntax_error(value: &str) -> Option<String> {
     }
 }
 
-/// `value` without the braces that have no partner and without a trailing
-/// backslash, so that [`value_syntax_error`] accepts it. For text from
+/// `value` without the braces that have no partner (and a backslash that
+/// escaped one), so that [`value_syntax_error`] accepts it. For text from
 /// outside, such as an imported abstract, which nobody typed or can fix.
 pub fn drop_unmatched_braces(value: &str) -> String {
     let mut open = Vec::new();
     let mut unmatched = HashSet::new();
-    let mut chars = value.char_indices();
-    while let Some((i, c)) = chars.next() {
+    for (i, c) in value.char_indices() {
         match c {
-            '\\' => {
-                if chars.next().is_none() {
-                    unmatched.insert(i);
-                }
-            }
             '{' => open.push(i),
             '}' => {
                 if open.pop().is_none() {
@@ -63,11 +50,18 @@ pub fn drop_unmatched_braces(value: &str) -> String {
         }
     }
     unmatched.extend(open);
-    value
-        .char_indices()
-        .filter(|(i, _)| !unmatched.contains(i))
-        .map(|(_, c)| c)
-        .collect()
+    let mut kept = String::with_capacity(value.len());
+    for (i, c) in value.char_indices() {
+        if unmatched.contains(&i) {
+            let backslashes = kept.len() - kept.trim_end_matches('\\').len();
+            if backslashes % 2 == 1 {
+                kept.pop();
+            }
+        } else {
+            kept.push(c);
+        }
+    }
+    kept
 }
 
 /// Why `name` cannot be a field name, or `None` if it can. Field names are
@@ -151,13 +145,14 @@ mod tests {
             r"50\% of \{literal\} braces",
             r#"G{\"o}del"#,
             r"\\",
+            r"C:\",
         ] {
             assert_eq!(value_syntax_error(ok), None, "{ok:?}");
         }
     }
 
     #[test]
-    fn unbalanced_values_and_trailing_escape_are_rejected() {
+    fn unbalanced_values_are_rejected() {
         assert!(value_syntax_error("Unclosed {")
             .unwrap()
             .contains("never closed"));
@@ -168,8 +163,9 @@ mod tests {
         assert!(value_syntax_error("}{")
             .unwrap()
             .contains("without a matching"));
-        assert!(value_syntax_error(r"ends\").unwrap().contains("backslash"));
-        assert!(value_syntax_error(r"{\}").unwrap().contains("never closed"));
+        assert!(value_syntax_error(r"a \{ b")
+            .unwrap()
+            .contains("never closed"));
     }
 
     #[test]
@@ -233,7 +229,8 @@ mod tests {
             ("set {x", "set x"),
             ("x} {y}", "x {y}"),
             ("{a {b}", "a {b}"),
-            (r"ends\", "ends"),
+            (r"a \{ b", "a  b"),
+            (r"ends\", r"ends\"),
         ] {
             let repaired = drop_unmatched_braces(value);
             assert_eq!(repaired, expected, "{value:?}");

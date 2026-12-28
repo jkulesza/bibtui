@@ -12,11 +12,20 @@ pub fn parse_bib_file(input: &str) -> Result<RawBibFile> {
 struct Parser<'a> {
     input: &'a str,
     pos: usize,
+    /// Read `\{`, `\}` and `\"` as characters without a meaning of their own.
+    /// BibTeX does not: `{C:\}` is complete and `{a \{ b}` is not. Files that
+    /// other programs accept may rely on it, so an item that cannot be read
+    /// BibTeX's way is tried again with this set.
+    escapes: bool,
 }
 
 impl<'a> Parser<'a> {
     fn new(input: &'a str) -> Self {
-        Parser { input, pos: 0 }
+        Parser {
+            input,
+            pos: 0,
+            escapes: false,
+        }
     }
 
     fn remaining(&self) -> &'a str {
@@ -77,7 +86,14 @@ impl<'a> Parser<'a> {
 
             // We should be at '@'
             let item_start = self.pos;
-            match self.parse_at_item() {
+            let parsed = self.parse_at_item().or_else(|error| {
+                self.pos = item_start;
+                self.escapes = true;
+                let again = self.parse_at_item();
+                self.escapes = false;
+                again.map_err(|_| error)
+            });
+            match parsed {
                 Ok(item) => items.push(item),
                 Err(e) => {
                     // Recover: skip the malformed item's bytes (preserving them
@@ -196,7 +212,12 @@ impl<'a> Parser<'a> {
 
         if self.peek() == Some('{') {
             self.advance(1);
-            let _content = self.take_braced_content()?;
+            // BibTeX does not read comments; JabRef, whose metadata they hold,
+            // allows escaped braces.
+            let escapes = std::mem::replace(&mut self.escapes, true);
+            let content = self.take_braced_content();
+            self.escapes = escapes;
+            content?;
             Ok(RawItem::Comment {
                 raw_text: self.input[start..self.pos].to_string(),
             })
@@ -458,7 +479,7 @@ impl<'a> Parser<'a> {
                     }
                     self.advance(1);
                 }
-                Some('\\') => {
+                Some('\\') if self.escapes => {
                     // Skip escaped character
                     self.advance(1);
                     if !self.at_end() {
@@ -500,7 +521,7 @@ impl<'a> Parser<'a> {
                     self.advance(1); // consume '"'
                     return Ok(content);
                 }
-                Some('\\') => {
+                Some('\\') if self.escapes => {
                     self.advance(1);
                     if !self.at_end() {
                         self.advance(self.peek().unwrap().len_utf8());
@@ -1072,5 +1093,28 @@ mod tests {
         let input = "@Article{k,\n  !title = {T},\n}\n";
         // Should either parse (skipping '!') or error — either is acceptable, but must not panic
         let _ = parse_bib_file(input);
+    }
+
+    #[test]
+    fn braces_after_a_backslash_count_as_in_bibtex() {
+        // A path ending in a backslash, and the entry after it.
+        let input = "@Misc{a,\n  note = {C:\\},\n  title = {T},\n}\n@Misc{b,\n  title = {U},\n}\n";
+        let raw = parse_bib_file(input).unwrap();
+        assert!(raw.warnings.is_empty());
+        let db = build_database(raw);
+        assert_eq!(db.entries["a"].fields["note"], "C:\\");
+        assert_eq!(db.entries["a"].fields["title"], "T");
+        assert_eq!(db.entries["b"].fields["title"], "U");
+        // BibTeX cannot read these, but there is only one way to make sense
+        // of them.
+        for value in ["{x \\{ y}", "{x \\} y}", "\"x\\\"y\""] {
+            let input =
+                format!("@Misc{{a,\n  note = {value},\n  title = {{T}},\n}}\n@Misc{{b,\n}}\n");
+            let raw = parse_bib_file(&input).unwrap();
+            assert!(raw.warnings.is_empty(), "{value}: {:?}", raw.warnings);
+            let db = build_database(raw);
+            assert_eq!(db.entries["a"].fields["note"], value[1..value.len() - 1]);
+            assert_eq!(db.entries.len(), 2);
+        }
     }
 }

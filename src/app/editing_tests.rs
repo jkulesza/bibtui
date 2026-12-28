@@ -169,7 +169,7 @@ fn edit_with_unbalanced_brace_keeps_editor_open_and_entry_unchanged() {
     open_detail(&mut app);
     select_field(&mut app, "note");
     app.handle_action(Action::EditField);
-    for bad in ["Unclosed {", "stray }", r"trailing \"] {
+    for bad in ["Unclosed {", "stray }", r"escaped \{"] {
         set_editor_value(&mut app, bad);
         app.handle_action(Action::ConfirmEdit);
         assert_eq!(app.mode, InputMode::Editing, "{bad:?}");
