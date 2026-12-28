@@ -216,3 +216,18 @@ fn every_screen_renders_in_tiny_terminals() {
     }
     assert!(failures.is_empty(), "panicked: {}", failures.join(", "));
 }
+
+#[test]
+fn a_linked_folder_is_never_renamed() {
+    let bib = "@Article{k,\n  title = {T},\n  file  = {:papers:PDF},\n}\n";
+    let (mut app, dir) = app_with(bib, |c| c.save.sync_filenames = true);
+    std::fs::create_dir(dir.path().join("papers")).unwrap();
+    app.detail_entry_key = Some("k".into());
+    app.sync_entry_filename();
+    let status = app.status_message.clone().unwrap();
+    assert!(status.contains("papers (not a file)"), "{status}");
+    assert!(app.compute_sync_renames(true).is_empty());
+    assert!(app.save(), "{:?}", app.status_message);
+    assert!(dir.path().join("papers").is_dir());
+    assert!(on_disk(&app).contains(":papers:PDF"));
+}

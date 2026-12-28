@@ -4,6 +4,7 @@
 
 - **One macOS download**: releases now have a single universal binary for Apple Silicon and Intel, `bibtui-<version>-macos-universal.tar.gz`, instead of one archive for each. Building both in one job also means a release waits for one macOS runner rather than two; 0.72.2 was held up when GitHub could not supply the second.
 - **GitLab runs the same checks as GitHub and republishes its releases**: GitLab CI now also runs the Windows tests and builds the RPM, and on a tag it copies the files of the GitHub release instead of building its own, which were unsigned and could lack macOS binaries. macOS tests run only on GitHub.
+- **Fix: a linked folder is never renamed**: with `sync_filenames`, or `F`, an attachment pointing at a folder had the whole folder renamed to `citekey.pdf`.
 
 ### 0.72.2
 

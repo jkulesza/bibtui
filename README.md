@@ -474,7 +474,7 @@ When `save.sync_filenames` is enabled, saving with `:w` or `:wq` shows a scrolla
 preview of any file renames that will be performed, with `[y]es` / `[n]o` to proceed
 or cancel. The preview is built from the final normalized fields and generated keys,
 and confirming executes exactly that plan. Attachments that are missing from disk,
-remote links (`https://…`), and files that another entry also references (including
+folders, remote links (`https://…`), and files that another entry also references (including
 through a symlink or hard link) are never renamed; the save completes and the status
 line lists them. `F` (one entry in the detail view, every entry from the list) and its
 preview follow the same rules, so a shared file is never moved out from under another entry.

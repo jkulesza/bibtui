@@ -1242,7 +1242,7 @@ struct PlannedRename {
 /// target conflicts atomically when creating the destination) and keep
 /// their own undo/status handling.
 ///
-/// Remote links (`https://…`), attachments missing from disk, files that
+/// Remote links (`https://…`), attachments missing from disk, folders, files that
 /// another entry also references (per `owners`) and files this entry links
 /// more than once are never renamed; all but the first are returned as human-readable notes so that one broken or
 /// shared link cannot block a save. Save, manual `F`, bulk sync and their
@@ -1292,6 +1292,11 @@ fn plan_filename_renames(
         let old_abs = absolute(&pf.path);
         if !old_abs.exists() {
             skipped.push(format!("{} (file not found)", old_abs.display()));
+            continue;
+        }
+        // Renaming a folder to `citekey.pdf` would move everything in it.
+        if !old_abs.is_file() {
+            skipped.push(format!("{} (not a file)", old_abs.display()));
             continue;
         }
         // Each link would get its own name, but there is only one file.
