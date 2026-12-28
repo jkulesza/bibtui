@@ -664,3 +664,16 @@ fn renaming_a_key_updates_every_field_that_refers_to_it() {
     assert_eq!(fields["related"], "older, new");
     assert_eq!(fields["note"], "old");
 }
+
+#[test]
+fn renaming_a_group_of_an_unmodelled_type_is_saved() {
+    let bib = "@Misc{k,\n  title = {T},\n}\n\n@Comment{jabref-meta: grouping:\n0 AllEntriesGroup:;\n1 SearchGroup:Old\\;0\\;title=x\\;0\\;0\\;1\\;\\;\\;\\;;\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    app.finish_rename_group(&[0], "New".into());
+    assert!(app.save(), "{:?}", app.status_message);
+    let text = on_disk(&app);
+    assert!(
+        text.contains("1 SearchGroup:New\\;0\\;title=x\\;0"),
+        "{text}"
+    );
+}

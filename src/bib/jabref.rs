@@ -41,8 +41,14 @@ fn serialize_node(node: &GroupNode, depth: usize, lines: &mut Vec<String>) {
                 set_group_field(&mut fields, 5, if *regex { "1" } else { "0" }.to_string());
                 set_group_field(&mut fields, 6, expanded.to_string());
             }
-            // AllEntries and unrecognized group types: write back unchanged.
-            _ => {}
+            (GroupType::AllEntries, _) => {}
+            // Group types bibtui does not model (search, automatic, ...) can
+            // still be renamed; the name comes first in all of them.
+            _ => {
+                if fields.first().is_some_and(|name| *name != node.group.name) {
+                    fields[0] = node.group.name.clone();
+                }
+            }
         }
         format!("{} {}:{};", depth, type_str, fields.join("\\;"))
     } else {

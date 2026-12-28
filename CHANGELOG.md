@@ -36,6 +36,7 @@
 - **Fix: `@String` names such as `phys:rev` work**: the definition was skipped, and entries using it were not shown.
 - **Fix: duplicating an entry keeps its `@String` references**: the copy had their text instead of `journal = nse`.
 - **Fix: renaming a key updates `xref`, `xdata`, `related` and `entryset`**: only `crossref` followed the new key.
+- **Fix: renaming a JabRef search or automatic group is saved**: the old name was written to the file.
 
 ### 0.72.2
 
