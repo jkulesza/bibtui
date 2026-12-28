@@ -6,27 +6,35 @@ use super::{ImportError, ImportedEntry};
 
 /// Fetches BibTeX metadata from the Crossref public API.
 ///
-/// Handles bare DOIs (`10.xxxx/...`) and `https://doi.org/...` URLs.
+/// Handles DOIs as they are usually written: `10.xxxx/...`, `doi:10.xxxx/...`
+/// and `doi.org/10.xxxx/...` with or without `https://`.
 pub struct CrossrefFetcher;
 
 impl CrossrefFetcher {
     /// Extract a bare DOI from input that may be a URL or raw DOI.
     pub fn extract_doi(input: &str) -> Option<String> {
         let input = input.trim();
-        // https://doi.org/10.xxx or http://dx.doi.org/10.xxx
-        if let Some(rest) = input
-            .strip_prefix("https://doi.org/")
-            .or_else(|| input.strip_prefix("http://doi.org/"))
-            .or_else(|| input.strip_prefix("https://dx.doi.org/"))
-            .or_else(|| input.strip_prefix("http://dx.doi.org/"))
-        {
-            return Some(rest.to_string());
+        // ASCII case does not change byte positions.
+        let lower = input.to_ascii_lowercase();
+        let mut start = 0;
+        let mut skip = |prefix: &str| {
+            let found = lower[start..].starts_with(prefix);
+            if found {
+                start += prefix.len();
+            }
+            found
+        };
+        // `doi:10.…`, `DOI 10.…`, `doi: https://doi.org/10.…`
+        let label = skip("doi:") || skip("doi ");
+        while skip(" ") {}
+        let scheme = skip("https://") || skip("http://");
+        let _ = skip("www.") || skip("dx.");
+        let resolver = skip("doi.org/");
+        let doi = input[start..].trim();
+        if resolver && scheme {
+            return (!doi.is_empty()).then(|| doi.to_string());
         }
-        // Bare DOI: starts with "10."
-        if input.starts_with("10.") {
-            return Some(input.to_string());
-        }
-        None
+        ((resolver || !scheme || label) && doi.starts_with("10.")).then(|| doi.to_string())
     }
 }
 
@@ -1160,5 +1168,35 @@ mod tests {
         assert_eq!(fields["title"], "On Science & Art");
         assert_eq!(fields["journal"], "Science & Technology");
         assert_eq!(fields["author"], "O'Neil, J.");
+    }
+
+    #[test]
+    fn dois_are_recognized_in_every_common_form() {
+        for input in [
+            "10.1000/Ab",
+            "doi:10.1000/Ab",
+            "DOI: 10.1000/Ab",
+            "DOI 10.1000/Ab",
+            "doi.org/10.1000/Ab",
+            "https://www.doi.org/10.1000/Ab",
+            "https://DOI.org/10.1000/Ab",
+            "http://dx.doi.org/10.1000/Ab",
+            "doi:https://doi.org/10.1000/Ab",
+        ] {
+            assert_eq!(
+                CrossrefFetcher::extract_doi(input).as_deref(),
+                Some("10.1000/Ab"),
+                "{input}"
+            );
+        }
+        for input in [
+            "",
+            "doi:",
+            "https://doi.org/",
+            "https://10.0.0.1/x",
+            "doi.org/abc",
+        ] {
+            assert_eq!(CrossrefFetcher::extract_doi(input), None, "{input}");
+        }
     }
 }

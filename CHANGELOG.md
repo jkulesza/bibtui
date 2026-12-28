@@ -26,6 +26,7 @@
 - **Fix: changing the journal is no longer undone on save**: with `save_action_abbreviate_journal`, `journal` was rebuilt from the old `journal_full`.
 - **Fix: searching for a title with a colon finds it**: `MCNP: A General Code` was read as a search in a field called `mcnp`.
 - **Fix: imported titles contain no HTML**: `<i>k</i> &amp;` from Crossref was stored as `<I>k</i> &Amp;`. Subscripts and superscripts become LaTeX math.
+- **Fix: imports accept DOIs as they are usually written**: `doi:10.…`, `DOI 10.…`, `doi.org/10.…` and `https://www.doi.org/10.…` were not recognized.
 
 ### 0.72.2
 
