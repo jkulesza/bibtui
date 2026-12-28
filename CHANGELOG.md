@@ -10,6 +10,7 @@
 - **Fix: a new library cannot take over an existing file**: entering an existing path at "Save new library as" offered `:w!`, which emptied that file. The prompt now asks for another name.
 - **Fix: group names cannot contain braces**: an unmatched one made the whole group tree unreadable on the next load.
 - **Fix: `Tab` no longer erases typed text**: when the matching values differed in case (`Elsevier`, `elsevier Science`), completing `els` emptied the field.
+- **Fix: choosing a file or link returns to the detail view**: after the `o` or `w` picker the keys went to the entry list behind it, so `dd` offered to delete the entry.
 
 ### 0.72.2
 

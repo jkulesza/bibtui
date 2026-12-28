@@ -410,3 +410,34 @@ fn tab_completes_values_that_differ_in_case() {
         "elsevier Science"
     );
 }
+
+struct NoOpener;
+impl crate::util::open::Opener for NoOpener {
+    fn open_path(&self, _: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
+    fn open_url(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn picking_a_file_or_link_returns_to_the_detail_view() {
+    let bib = "@Misc{k,\n  title = {T},\n  doi = {10.1/x},\n  url = {http://example.invalid/},\n  file = {:a.pdf:PDF;:b.pdf:PDF},\n}\n";
+    for picker in ["o", "w"] {
+        let (mut app, _dir) = app_with(bib, |_| {});
+        app.opener = Box::new(NoOpener);
+        // From the list the list is active again; from the detail view, that.
+        press(&mut app, picker);
+        assert_eq!(app.mode, InputMode::Dialog);
+        app.handle_action(Action::DialogConfirm);
+        assert_eq!(app.mode, InputMode::Normal, "{picker}");
+        open_field(&mut app, "k", "title");
+        press(&mut app, picker);
+        app.handle_action(Action::DialogConfirm);
+        assert_eq!(app.mode, InputMode::Detail, "{picker}");
+        // The same keys must not delete the entry behind it.
+        press(&mut app, "d");
+        assert!(!app.database.entries["k"].fields.contains_key("title"));
+    }
+}

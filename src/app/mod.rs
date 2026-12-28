@@ -2421,6 +2421,7 @@ impl App {
                 }
             }
             Some(PendingAction::OpenFile(files)) => {
+                self.return_to_open_view();
                 if let Some(dialog) = dialog {
                     let selected = dialog.selected();
                     if let Some(file) = files.get(selected) {
@@ -2440,12 +2441,11 @@ impl App {
             }
             Some(PendingAction::ChooseDoi { lookup, candidates }) => {
                 let selected = dialog.as_ref().map(|d| d.selected()).unwrap_or(usize::MAX);
-                if self.detail_state.is_some() {
-                    self.mode = InputMode::Detail;
-                }
+                self.return_to_open_view();
                 self.choose_doi_candidate(lookup, candidates, selected);
             }
             Some(PendingAction::OpenWeb(urls)) => {
+                self.return_to_open_view();
                 if let Some(dialog) = dialog {
                     let selected = dialog.selected();
                     if let Some(url) = urls.get(selected) {
@@ -2536,6 +2536,16 @@ impl App {
                 // PendingAction::Quit so a stray confirm can never exit the app.
             }
         }
+    }
+
+    /// Leave a dialog for the view it was opened from: the detail view if it is
+    /// still open, otherwise the entry list.
+    fn return_to_open_view(&mut self) {
+        self.mode = if self.detail_state.is_some() {
+            InputMode::Detail
+        } else {
+            InputMode::Normal
+        };
     }
 
     // ── Settings import / export ──
