@@ -723,13 +723,13 @@ fn sort_order_is_transitive_and_antisymmetric_for_mixed_values() {
     }
     let (mut app, _dir) =
         review_app("@Misc{A,title={2}}\n@Misc{B,title={10}}\n@Misc{C,title={1a}}\n");
-    app.config.display.default_sort.field = "title".into();
-    app.config.display.default_sort.ascending = true;
-    let mut ascending = sort_entries(&app.database.entries, &app.config);
+    app.sort.field = "title".into();
+    app.sort.ascending = true;
+    let mut ascending = sort_entries(&app.database.entries, &app.sort);
     assert_eq!(ascending, ["B", "C", "A"]);
     ascending.reverse();
-    app.config.display.default_sort.ascending = false;
-    assert_eq!(sort_entries(&app.database.entries, &app.config), ascending);
+    app.sort.ascending = false;
+    assert_eq!(sort_entries(&app.database.entries, &app.sort), ascending);
 }
 
 #[test]
@@ -863,7 +863,7 @@ fn group_and_search_filters_compose_and_keep_duplicate_name_identity() {
     app.group_tree_state.select(2);
     app.select_group(); // same name, different identity
     assert_eq!(app.selected_entry_key().as_deref(), Some("B"));
-    app.config.display.default_sort.ascending = false;
+    app.sort.ascending = false;
     app.refresh_view();
     assert_eq!(app.group_tree_state.active_path, Some(vec![1]));
     assert_eq!(app.selected_entry_key().as_deref(), Some("B"));
@@ -927,7 +927,7 @@ fn bulk_rekey_preserves_file_order_and_first_available_suffix() {
         .citekey
         .templates
         .insert("misc".into(), "[title]".into());
-    app.config.display.default_sort.field = "none".into();
+    app.sort.field = "none".into();
     app.refresh_view();
     app.entry_list_state.select(1);
     app.regen_all_citekeys();

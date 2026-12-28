@@ -402,7 +402,7 @@ impl App {
         if self.config.save.save_action_regenerate_citekeys
             && self.regen_all_citekeys_impl(true) > 0
         {
-            self.sorted_keys = sort_entries(&self.database.entries, &self.config);
+            self.sorted_keys = sort_entries(&self.database.entries, &self.sort);
         }
         let file_dir = effective_file_dir(
             &self.bib_path,
@@ -1117,15 +1117,15 @@ pub(super) fn action_label_for_field(
     }
 }
 
-pub(super) fn sort_entries(entries: &IndexMap<String, Entry>, config: &Config) -> Vec<String> {
+pub(super) fn sort_entries(entries: &IndexMap<String, Entry>, sort: &SortConfig) -> Vec<String> {
     let keys: Vec<String> = entries.keys().cloned().collect();
 
-    let field = &config.display.default_sort.field;
+    let field = &sort.field;
     if field == "none" {
         return keys;
     }
 
-    let ascending = config.display.default_sort.ascending;
+    let ascending = sort.ascending;
     let mut keys = keys;
     let cached_key = |key: &String| sort_value_key(field, &get_sort_value(&entries[key], field));
     if ascending {

@@ -20,6 +20,12 @@ impl App {
         warnings.extend(library.warnings.iter().cloned());
         self.library = library;
         self.config = config;
+        // A new default sort takes effect now; otherwise a sort chosen with
+        // `:sort` stays, and stays out of the settings.
+        if self.applied_default_sort != self.config.display.default_sort {
+            self.applied_default_sort = self.config.display.default_sort.clone();
+            self.sort = self.applied_default_sort.clone();
+        }
         self.user_bindings = build_user_bindings(&self.config.keybindings);
         self.sync_runtime_from_config();
         if self.settings_state.is_some() {

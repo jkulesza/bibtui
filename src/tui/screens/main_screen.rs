@@ -51,8 +51,8 @@ pub fn render_main_screen(f: &mut Frame, app: &mut App) {
     // the sort changes to a visible field or is cleared.
     let display_columns = crate::tui::components::entry_list::columns_with_sort_preview(
         &app.config.display.columns,
-        &app.config.display.default_sort.field,
-        app.config.display.default_sort.ascending,
+        &app.sort.field,
+        app.sort.ascending,
     );
 
     let display = app.display_options();
@@ -145,8 +145,8 @@ pub fn render_main_screen(f: &mut Frame, app: &mut App) {
         &StatusInfo {
             entry_count,
             active_group: app.group_tree_state.active_group.as_deref(),
-            sort_field: &app.config.display.default_sort.field,
-            sort_asc: app.config.display.default_sort.ascending,
+            sort_field: &app.sort.field,
+            sort_asc: app.sort.ascending,
             dirty: app.dirty,
             message: app.status_message.as_deref(),
         },

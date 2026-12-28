@@ -207,7 +207,7 @@ pub enum ColumnWidth {
     Flex,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SortConfig {
     pub field: String,
     pub ascending: bool,

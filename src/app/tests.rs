@@ -319,7 +319,7 @@ fn test_execute_command_sort() {
         app.handle_action(Action::CommandChar(c));
     }
     app.handle_action(Action::ExecuteCommand);
-    assert_eq!(app.config.display.default_sort.field, "year");
+    assert_eq!(app.sort.field, "year");
     assert!(app.status_message.is_some());
 }
 
@@ -331,14 +331,14 @@ fn test_execute_command_sort_toggle_direction() {
         app.handle_action(Action::CommandChar(c));
     }
     app.handle_action(Action::ExecuteCommand);
-    let asc = app.config.display.default_sort.ascending;
+    let asc = app.sort.ascending;
     // Same field again: toggle direction
     app.handle_action(Action::EnterCommand);
     for c in "sort year".chars() {
         app.handle_action(Action::CommandChar(c));
     }
     app.handle_action(Action::ExecuteCommand);
-    assert_eq!(app.config.display.default_sort.ascending, !asc);
+    assert_eq!(app.sort.ascending, !asc);
 }
 
 #[test]
@@ -1956,7 +1956,7 @@ fn test_sort_entries_descending() {
     let (app, _tmp) = make_app();
     let mut cfg = default_config();
     cfg.display.default_sort.ascending = false;
-    let keys = sort_entries(&app.database.entries, &cfg);
+    let keys = sort_entries(&app.database.entries, &cfg.display.default_sort);
     assert_eq!(keys[0], "Smith2020");
     assert_eq!(keys[1], "Doe2021");
 }
@@ -1966,7 +1966,7 @@ fn test_sort_by_year() {
     let (app, _tmp) = make_app();
     let mut cfg = default_config();
     cfg.display.default_sort.field = "year".to_string();
-    let keys = sort_entries(&app.database.entries, &cfg);
+    let keys = sort_entries(&app.database.entries, &cfg.display.default_sort);
     // Smith2020 (2020) before Doe2021 (2021)
     assert_eq!(keys[0], "Smith2020");
     assert_eq!(keys[1], "Doe2021");
@@ -2069,7 +2069,7 @@ fn test_sort_none_returns_file_order() {
     let (app, _tmp) = make_app();
     let mut cfg = default_config();
     cfg.display.default_sort.field = "none".to_string();
-    let keys = sort_entries(&app.database.entries, &cfg);
+    let keys = sort_entries(&app.database.entries, &cfg.display.default_sort);
     assert_eq!(keys[0], "Smith2020");
     assert_eq!(keys[1], "Doe2021");
 }
@@ -2087,7 +2087,7 @@ fn test_sort_command_none_sets_file_order() {
         app.handle_action(Action::CommandChar(c));
     }
     app.handle_action(Action::ExecuteCommand);
-    assert_eq!(app.config.display.default_sort.field, "none");
+    assert_eq!(app.sort.field, "none");
     assert_eq!(
         app.sorted_keys[0], "Smith2020",
         "sorted_keys[0] should be Smith2020 (file order) after :sort none"
@@ -2164,12 +2164,12 @@ fn test_reset_sort_falls_through_to_sort_reset_when_no_filter() {
         app.handle_action(Action::CommandChar(c));
     }
     app.handle_action(Action::ExecuteCommand);
-    assert_eq!(app.config.display.default_sort.field, "year");
+    assert_eq!(app.sort.field, "year");
     // No search filter active.
     assert!(app.filtered_indices.is_none());
     // ESC should restore the default sort (citation_key).
     app.handle_action(Action::ResetSort);
-    assert_eq!(app.config.display.default_sort.field, "citation_key");
+    assert_eq!(app.sort.field, "citation_key");
 }
 
 #[test]
@@ -3803,7 +3803,7 @@ fn insert_new_entry(app: &mut App, key: &str) {
         dirty: true,
     };
     app.database.entries.insert(key.to_string(), entry);
-    app.sorted_keys = sort_entries(&app.database.entries, &app.config);
+    app.sorted_keys = sort_entries(&app.database.entries, &app.sort);
 }
 
 #[test]

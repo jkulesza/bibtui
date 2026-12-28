@@ -141,9 +141,11 @@ pub struct App {
     pending_search_selection: Option<String>,
     pending_search_group: Option<std::collections::HashSet<String>>,
     pub sorted_keys: Vec<String>,
-    /// The sort that was active when the file was loaded (or last explicitly set
-    /// as the default). ESC in Normal mode restores this.
-    pub default_sort: SortConfig,
+    /// The sort in use: the configured default, or one chosen with `:sort`.
+    /// Esc in Normal mode goes back to the default.
+    pub sort: SortConfig,
+    /// The configured default the last time `sort` was set to it.
+    pub(super) applied_default_sort: SortConfig,
 
     // Pending action context
     pending_action: Option<PendingAction>,
@@ -244,7 +246,7 @@ impl App {
         let group_tree_state = GroupTreeState::new(&database.groups);
 
         // Build sorted keys
-        let sorted_keys = sort_entries(&database.entries, &config);
+        let sorted_keys = sort_entries(&database.entries, &config.display.default_sort);
 
         let show_groups = config.display.show_groups;
         let show_braces = config.display.show_braces;
@@ -364,7 +366,8 @@ impl App {
             pending_search_selection: None,
             pending_search_group: None,
             sorted_keys,
-            default_sort,
+            sort: default_sort.clone(),
+            applied_default_sort: default_sort,
             pending_action: None,
             path_completions: Vec::new(),
             path_completion_idx: 0,
@@ -392,7 +395,7 @@ impl App {
         });
         let theme = Theme::from_config(&config.theme);
         let group_tree_state = GroupTreeState::new(&database.groups);
-        let sorted_keys = sort_entries(&database.entries, &config);
+        let sorted_keys = sort_entries(&database.entries, &config.display.default_sort);
         let show_groups = config.display.show_groups;
         let show_braces = config.display.show_braces;
         let render_latex = config.display.render_latex;
@@ -459,7 +462,8 @@ impl App {
             pending_search_selection: None,
             pending_search_group: None,
             sorted_keys,
-            default_sort,
+            sort: default_sort.clone(),
+            applied_default_sort: default_sort,
             pending_action: Some(PendingAction::NewFile),
             path_completions: Vec::new(),
             path_completion_idx: 0,
@@ -756,22 +760,14 @@ impl App {
                     self.entry_list_state.select(0);
                     self.status_message = Some("Search cleared".to_string());
                 } else {
-                    let current = &self.config.display.default_sort;
-                    if current.field != self.default_sort.field
-                        || current.ascending != self.default_sort.ascending
-                    {
-                        self.config.display.default_sort = self.default_sort.clone();
+                    let default = self.config.display.default_sort.clone();
+                    if self.sort != default {
+                        self.sort = default.clone();
                         self.refresh_view();
                         self.entry_list_state.select(0);
-                        let dir = if self.default_sort.ascending {
-                            "↑"
-                        } else {
-                            "↓"
-                        };
-                        self.status_message = Some(format!(
-                            "Sort reset to default: {} {}",
-                            self.default_sort.field, dir
-                        ));
+                        let dir = if default.ascending { "↑" } else { "↓" };
+                        self.status_message =
+                            Some(format!("Sort reset to default: {} {}", default.field, dir));
                     }
                 }
             }
@@ -1420,7 +1416,7 @@ impl App {
                 .filter_map(|&index| self.sorted_keys.get(index).cloned())
                 .collect()
         });
-        self.sorted_keys = sort_entries(&self.database.entries, &self.config);
+        self.sorted_keys = sort_entries(&self.database.entries, &self.sort);
         let entries: Vec<&Entry> = self
             .sorted_keys
             .iter()
@@ -2266,46 +2262,23 @@ impl App {
             _ if cmd.starts_with("sort ") || cmd == "sort" => {
                 let field = cmd.trim_start_matches("sort").trim().to_string();
                 let msg = if field == "none" {
-                    self.config.display.default_sort.field = "none".to_string();
+                    self.sort.field = "none".to_string();
                     "Sort cleared (file order)".to_string()
                 } else if field.is_empty() {
                     // Toggle ascending/descending on current sort field
-                    self.config.display.default_sort.ascending =
-                        !self.config.display.default_sort.ascending;
-                    let dir = if self.config.display.default_sort.ascending {
-                        "↑"
-                    } else {
-                        "↓"
-                    };
-                    format!(
-                        "Sorted by {} {}",
-                        self.config.display.default_sort.field, dir
-                    )
-                } else if self.config.display.default_sort.field == field {
+                    self.sort.ascending = !self.sort.ascending;
+                    let dir = if self.sort.ascending { "↑" } else { "↓" };
+                    format!("Sorted by {} {}", self.sort.field, dir)
+                } else if self.sort.field == field {
                     // Same field: toggle direction
-                    self.config.display.default_sort.ascending =
-                        !self.config.display.default_sort.ascending;
-                    let dir = if self.config.display.default_sort.ascending {
-                        "↑"
-                    } else {
-                        "↓"
-                    };
-                    format!(
-                        "Sorted by {} {}",
-                        self.config.display.default_sort.field, dir
-                    )
+                    self.sort.ascending = !self.sort.ascending;
+                    let dir = if self.sort.ascending { "↑" } else { "↓" };
+                    format!("Sorted by {} {}", self.sort.field, dir)
                 } else {
-                    self.config.display.default_sort.field = field.clone();
-                    self.config.display.default_sort.ascending = true;
-                    let dir = if self.config.display.default_sort.ascending {
-                        "↑"
-                    } else {
-                        "↓"
-                    };
-                    format!(
-                        "Sorted by {} {}",
-                        self.config.display.default_sort.field, dir
-                    )
+                    self.sort.field = field.clone();
+                    self.sort.ascending = true;
+                    let dir = if self.sort.ascending { "↑" } else { "↓" };
+                    format!("Sorted by {} {}", self.sort.field, dir)
                 };
                 self.refresh_view();
                 self.status_message = Some(msg);

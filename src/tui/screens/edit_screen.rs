@@ -41,8 +41,8 @@ pub fn render_edit_screen(f: &mut Frame, app: &mut App) {
         &StatusInfo {
             entry_count: app.database.entries.len(),
             active_group: None,
-            sort_field: &app.config.display.default_sort.field,
-            sort_asc: app.config.display.default_sort.ascending,
+            sort_field: &app.sort.field,
+            sort_asc: app.sort.ascending,
             dirty: app.dirty,
             message: app.status_message.as_deref(),
         },

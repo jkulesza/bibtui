@@ -590,3 +590,28 @@ fn an_edited_journal_replaces_the_full_name() {
     let fields = &app.database.entries["k"].fields;
     assert_eq!(fields["journal_full"], "Physical Review Letters");
 }
+
+#[test]
+fn a_temporary_sort_stays_out_of_the_settings() {
+    let bib = "@Misc{k,\n  title = {T},\n}\n\n@Comment{jabref-meta: bibtui.display.default_sort.field:\n\"title\";\n}\n";
+    let (mut app, _dir) = app_with(bib, |_| {});
+    app.command_palette_state.input = "sort year".into();
+    app.execute_command();
+    app.handle_action(Action::EnterSettings);
+    app.config.display.show_braces = !app.config.display.show_braces;
+    app.commit_settings_edit();
+    app.handle_action(Action::ExitSettings);
+    assert_eq!(app.sort.field, "year");
+    assert_eq!(app.config.display.default_sort.field, "title");
+    app.dirty = true;
+    assert!(app.save());
+    assert!(on_disk(&app).contains("\"title\";"), "{}", on_disk(&app));
+    // Esc goes back to the default, including one just set.
+    app.config.display.default_sort.field = "author".into();
+    app.commit_settings_edit();
+    assert_eq!(app.sort.field, "author");
+    app.command_palette_state.input = "sort year".into();
+    app.execute_command();
+    app.handle_action(Action::ResetSort);
+    assert_eq!(app.sort.field, "author");
+}
