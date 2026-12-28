@@ -32,7 +32,7 @@ A terminal UI BibTeX manager written in Rust. Designed as a lightweight, keyboar
 - Context-sensitive help modal (`?`): entry-list view shows navigation, search, command-palette, and **Quality** (C / M / U / v) keys in dedicated sections; detail view shows field editing and vim modal editor keys
 - `F` in the detail view syncs the attached filename to the current citation key on demand, with undo support; partial failures keep successful paths accurate, and forward/undo renames never overwrite an existing destination
 - Scrollable filename-sync preview dialog confirms file renames before they are applied
-- Import entries from a DOI, URL, or local PDF file (`I` or `:import <doi-or-url-or-path>`): queries Crossref for metadata, with extensible publisher-specific scrapers (ANS, Taylor & Francis); automatically downloads an open-access PDF via Unpaywall when available; extracts DOI from local PDFs and sets the file attachment directly; citation key is generated immediately from the configured template
+- Import entries from a DOI, URL, or local PDF file (`I` or `:import <doi-or-url-or-path>`): queries Crossref for metadata, with extensible publisher-specific scrapers (ANS, Taylor & Francis); automatically downloads an open-access PDF via Unpaywall if `import.unpaywall_email` is set; extracts DOI from local PDFs and sets the file attachment directly; citation key is generated immediately from the configured template
 - Import books by ISBN-10 or ISBN-13 (`I` or `:import <isbn>`): fetches metadata from OpenLibrary; accepts any common notation (bare digits, hyphens, spaces, mixed); stores ISBN-13 when available, falls back to ISBN-10
 - Per-file attachment management in the detail view: each attached file appears as its own navigable row; `e`/`Enter` edits the path, `f` adds a new attachment, `d` removes an individual file
 - URL fields preserve percent-encoding (e.g. `%20`) on save
@@ -145,7 +145,7 @@ or in any MCP client's JSON configuration:
 | `export` | BibTeX, CSL-JSON or RIS for chosen entries (default all), returned or written to `output_path` |
 | `add_entry` | Add from BibTeX text or type + fields; key from the template unless given; reports likely duplicates |
 | `update_entry` | Set/remove fields, change type, optionally regenerate the key |
-| `rename_key` | Set or regenerate a citation key; crossrefs follow |
+| `rename_key` | Set or regenerate a citation key; `crossref`, `xref`, `xdata`, `related` and `entryset` follow |
 | `delete_entry` | Delete entries (attached files are kept) |
 | `set_groups` | Replace an entry's group memberships |
 | `import_entry` | Import from a DOI, ISBN or publisher URL, as `i` does |
@@ -489,8 +489,8 @@ A failed save keeps the application open and the library marked unsaved, includi
 with `:wq`; correct the error and retry. Before anything is written, the new file
 contents are parsed back and must reproduce every entry's key and field values; if an
 entry would be lost or changed on reload, the save is refused and names the entry and
-field. Field edits are checked as you confirm them: a value with unbalanced braces or
-a trailing unescaped backslash, or a new field name with characters other than
+field. Field edits are checked as you confirm them: a value with unbalanced braces
+(as in BibTeX, `\{` and `\}` count too), or a new field name with characters other than
 letters, digits, `_` and `-`, is refused and the editor stays open with your text.
 New field names are stored lowercase, as BibTeX reads them. Saves write an exclusive temporary file in
 the destination directory, keep the existing file's permissions (new files get
@@ -513,7 +513,8 @@ is opened. Quitting with `:q!` still discards changes.
 
 Undo works across saves: restored entries and citation keys are written on the next
 save. Citation keys regenerated during save form a single undo step, and key changes
-also update matching `crossref` fields (exact, case-sensitive matches) in that step.
+also update matching `crossref`, `xref`, `xdata`, `related` and `entryset` fields
+(exact, case-sensitive matches) in that step.
 Documents outside the library that cite old keys must be updated separately; disable
 `save_action_regenerate_citekeys` to keep existing keys on save.
 

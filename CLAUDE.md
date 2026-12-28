@@ -38,11 +38,13 @@ src/
     import.rs      — DOI/URL/PDF import + background fetch handling
     completions.rs — Field/sort/path tab completion
     dedup.rs       — Duplicate review/merge, not-duplicate marks, import check
+    recovery.rs    — Keeps unsaved changes when the session is cut off
     mcp.rs         — MCP server (`--mcp`): JSON-RPC over stdio, tools drive App methods
     tests.rs       — App test module
   bib/
     parser.rs      — Custom recursive-descent BibTeX parser (byte-perfect round-trip)
     model.rs       — RawBibFile + Database dual representation
+    encoding.rs    — Decoding of .bib files that are not UTF-8
     writer.rs      — BibTeX serialization (preserves formatting)
     citekey.rs     — Template-based citation key generation
     entry_types.rs — Required/optional field definitions per entry type
