@@ -217,11 +217,47 @@ fn month_name_to_num(s: &str) -> Option<u32> {
     }
 }
 
+/// Commands whose first argument is an address, which LaTeX takes literally.
+const LINK_COMMANDS: &[&str] = &["\\url{", "\\href{", "\\nolinkurl{", "\\path{"];
+
+/// Apply `change` to `s` except inside the addresses of [`LINK_COMMANDS`].
+fn outside_links(s: &str, change: impl Fn(&str) -> String) -> String {
+    let mut result = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = LINK_COMMANDS
+        .iter()
+        .filter_map(|command| rest.find(command).map(|i| i + command.len()))
+        .min()
+    {
+        // The address ends at the matching brace.
+        let mut depth = 1usize;
+        let end = rest[start..].char_indices().find_map(|(i, c)| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(start + i)
+        });
+        let Some(end) = end else { break };
+        let command = rest[..start].rfind('\\').unwrap_or(start);
+        result.push_str(&change(&rest[..command]));
+        result.push_str(&rest[command..end]);
+        rest = &rest[end..];
+    }
+    result.push_str(&change(rest));
+    result
+}
+
 /// Escape bare underscores (`_`) as `\_` for LaTeX compatibility.
 ///
 /// Already-escaped `\_` sequences and underscores inside math mode (`$...$`
 /// and `$$...$$`) are left untouched.
 pub fn escape_underscores(s: &str) -> String {
+    outside_links(s, escape_underscores_in_text)
+}
+
+fn escape_underscores_in_text(s: &str) -> String {
     if !s.contains('_') {
         return s.to_string();
     }
@@ -261,6 +297,10 @@ pub fn escape_underscores(s: &str) -> String {
 ///
 /// Already-escaped `\&` sequences are left untouched.
 pub fn escape_ampersands(s: &str) -> String {
+    outside_links(s, escape_ampersands_in_text)
+}
+
+fn escape_ampersands_in_text(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }
@@ -322,6 +362,10 @@ pub fn trim_url_trailing_slash(url: &str) -> String {
 /// - `%` not preceded by `\` is replaced with `\%`.
 /// - Runs of two or more consecutive spaces are collapsed to a single space.
 pub fn latex_cleanup(s: &str) -> String {
+    outside_links(s, latex_cleanup_in_text)
+}
+
+fn latex_cleanup_in_text(s: &str) -> String {
     // Escape bare percent signs
     let mut percent_escaped = String::with_capacity(s.len());
     let mut prev = '\0';
@@ -356,6 +400,10 @@ pub fn latex_cleanup(s: &str) -> String {
 /// The suffix must be followed by a non-alphabetic character (or end of string)
 /// to avoid matching inside words like "mast" or "standard".
 pub fn ordinals_to_superscript(s: &str) -> String {
+    outside_links(s, ordinals_to_superscript_in_text)
+}
+
+fn ordinals_to_superscript_in_text(s: &str) -> String {
     if !s.chars().any(|c| c.is_ascii_digit()) {
         return s.to_string();
     }
@@ -418,6 +466,10 @@ fn ordinal_suffix(s: &str) -> Option<(&'static str, usize)> {
 /// (ß, æ, œ, å, ø, ł, …), typographic dashes, curly quotes, and common
 /// symbols (©, ®, ™, °, ×, …).
 pub fn unicode_to_latex(s: &str) -> String {
+    outside_links(s, unicode_to_latex_in_text)
+}
+
+fn unicode_to_latex_in_text(s: &str) -> String {
     if s.is_ascii() {
         return s.to_string();
     }
@@ -1329,5 +1381,23 @@ mod tests {
         assert_eq!(unicode_to_latex("5 × 3"), r"5 $\times$ 3");
         assert_eq!(unicode_to_latex("$5 × 3$ ± 1"), r"$5 \times{} 3$ $\pm$ 1");
         assert_eq!(unicode_to_latex(r"\$5 ± 1"), r"\$5 $\pm$ 1");
+    }
+
+    #[test]
+    fn addresses_in_link_commands_are_left_alone() {
+        let text = r"a_b at \url{http://x.org/a_b%20c?d&e/2nd} and \href{http://y.org/_%}{my_text}";
+        assert_eq!(
+            escape_underscores(text),
+            r"a\_b at \url{http://x.org/a_b%20c?d&e/2nd} and \href{http://y.org/_%}{my\_text}"
+        );
+        for action in [
+            escape_ampersands,
+            latex_cleanup,
+            ordinals_to_superscript,
+            unicode_to_latex,
+        ] {
+            assert_eq!(action(text), text);
+        }
+        assert_eq!(escape_underscores(r"\url{a_b"), r"\url{a\_b");
     }
 }

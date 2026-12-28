@@ -22,6 +22,7 @@
 - **Fix: accents such as `\'{e}` are shown as Unicode**: only the form with outer braces, `{\'{e}}`, was.
 - **Fix: CSL-JSON and RIS exports no longer contain LaTeX**: `M{\"u}ller`, `\&` and `{IEEE}` were exported as written, and are now `Müller`, `&` and `IEEE`.
 - **Fix: `×` and `±` are saved as valid LaTeX**: `\times{}` and `\pm{}` were written without the math mode they need.
+- **Fix: links in `\url{…}` survive saving**: `_`, `%` and `&` in them were escaped, which broke the address. The same goes for `\href`, `\nolinkurl` and `\path`.
 
 ### 0.72.2
 
