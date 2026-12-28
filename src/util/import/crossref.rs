@@ -386,7 +386,7 @@ fn parse_crossref_work(work: &serde_json::Value, doi: &str) -> Result<ImportedEn
         .and_then(|a| a.first())
         .and_then(|v| v.as_str())
     {
-        fields.insert("title".to_string(), title.to_string());
+        fields.insert("title".to_string(), clean_line(title));
     }
 
     // Authors
@@ -413,7 +413,7 @@ fn parse_crossref_work(work: &serde_json::Value, doi: &str) -> Result<ImportedEn
                 "inproceedings" | "inbook" => "booktitle",
                 _ => "journal",
             };
-            fields.insert(field.to_string(), container.to_string());
+            fields.insert(field.to_string(), clean_line(container));
         }
     }
 
@@ -448,7 +448,7 @@ fn parse_crossref_work(work: &serde_json::Value, doi: &str) -> Result<ImportedEn
 
     // Publisher
     if let Some(pub_) = work["publisher"].as_str() {
-        fields.insert("publisher".to_string(), pub_.to_string());
+        fields.insert("publisher".to_string(), clean_line(pub_));
     }
 
     // ISSN
@@ -466,7 +466,7 @@ fn parse_crossref_work(work: &serde_json::Value, doi: &str) -> Result<ImportedEn
     // Abstract
     if let Some(abstract_) = work["abstract"].as_str() {
         // Strip jats XML tags if present
-        let clean = strip_jats(abstract_);
+        let clean = strip_markup(abstract_);
         if !clean.is_empty() {
             fields.insert("abstract".to_string(), clean);
         }
@@ -489,13 +489,15 @@ fn build_author_string(work: &serde_json::Value) -> String {
         .filter_map(|a| {
             let Some(family) = a["family"].as_str() else {
                 // An organization has only a name; braces keep it whole.
-                return a["name"].as_str().map(|name| format!("{{{name}}}"));
+                return a["name"]
+                    .as_str()
+                    .map(|name| format!("{{{}}}", clean_line(name)));
             };
             let given = a["given"].as_str().unwrap_or("");
             Some(if given.is_empty() {
-                family.to_string()
+                clean_line(family)
             } else {
-                format!("{}, {}", family, given)
+                format!("{}, {}", clean_line(family), clean_line(given))
             })
         })
         .collect::<Vec<_>>()
@@ -532,19 +534,79 @@ fn crossref_type_to_bibtex(crossref_type: &str) -> String {
     .to_string()
 }
 
-/// Remove JATS XML tags (e.g. `<jats:p>`, `</jats:p>`) from abstract text.
-fn strip_jats(s: &str) -> String {
+/// Crossref text as plain text: tags such as `<i>` and `<jats:p>` removed,
+/// entities such as `&amp;` decoded. Sub- and superscripts carry meaning
+/// (`10<sup>6</sup>`) and become LaTeX.
+fn strip_markup(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    for c in s.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(c),
-            _ => {}
+    let mut rest = s;
+    while let Some(i) = rest.find(['<', '&']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        if let Some((text, len)) = decode_entity(rest) {
+            out.push(text);
+            rest = &rest[len..];
+        } else if let Some(end) = tag_length(rest) {
+            let tag = rest[1..end - 1].to_ascii_lowercase();
+            let name = tag.split_whitespace().next().unwrap_or("");
+            match name.strip_prefix("jats:").unwrap_or(name) {
+                "sub" => out.push_str("$_{"),
+                "sup" => out.push_str("$^{"),
+                "/sub" | "/sup" | "/jats:sub" | "/jats:sup" => out.push_str("}$"),
+                _ => {}
+            }
+            rest = &rest[end..];
+        } else {
+            out.push_str(&rest[..1]);
+            rest = &rest[1..];
         }
     }
+    out.push_str(rest);
     out.trim().to_string()
+}
+
+/// The length of the tag `s` starts with; `None` for a mere `<` (`x < 5`).
+fn tag_length(s: &str) -> Option<usize> {
+    let name = s.strip_prefix('<')?;
+    let name = name.strip_prefix('/').unwrap_or(name);
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    s.find('>').map(|end| end + 1)
+}
+
+/// The character of the entity `s` starts with, and the entity's length.
+fn decode_entity(s: &str) -> Option<(char, usize)> {
+    let end = s.find(';').filter(|&end| end <= 10)?;
+    let name = s[..end].strip_prefix('&')?;
+    let c = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        "ndash" => '–',
+        "mdash" => '—',
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            char::from_u32(code).filter(|c| !c.is_control())?
+        }
+    };
+    Some((c, end + 1))
+}
+
+/// [`strip_markup`] for a value of one line, without line breaks or runs of
+/// spaces.
+fn clean_line(s: &str) -> String {
+    strip_markup(s)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -629,13 +691,13 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_jats() {
+    fn test_strip_markup() {
         assert_eq!(
-            strip_jats("<jats:p>Hello <jats:italic>world</jats:italic>.</jats:p>"),
+            strip_markup("<jats:p>Hello <jats:italic>world</jats:italic>.</jats:p>"),
             "Hello world."
         );
-        assert_eq!(strip_jats("Plain text"), "Plain text");
-        assert_eq!(strip_jats(""), "");
+        assert_eq!(strip_markup("Plain text"), "Plain text");
+        assert_eq!(strip_markup(""), "");
     }
 
     #[test]
@@ -802,7 +864,9 @@ mod tests {
     #[test]
     fn test_strip_jats_nested() {
         assert_eq!(
-            strip_jats("<jats:sec><jats:title>Intro</jats:title><jats:p>Text.</jats:p></jats:sec>"),
+            strip_markup(
+                "<jats:sec><jats:title>Intro</jats:title><jats:p>Text.</jats:p></jats:sec>"
+            ),
             "IntroText."
         );
     }
@@ -1071,5 +1135,30 @@ mod tests {
             assert_eq!(entry.fields["booktitle"], "Proc. X", "{kind}");
             assert!(!entry.fields.contains_key("journal"), "{kind}");
         }
+    }
+
+    #[test]
+    fn markup_and_entities_become_plain_text() {
+        for (text, plain) in [
+            ("Fast <i>k</i> &amp; slow", "Fast k & slow"),
+            ("10<sup>6</sup> H<sub>2</sub>O", "10$^{6}$ H$_{2}$O"),
+            ("x < 5 and y > 3", "x < 5 and y > 3"),
+            (
+                "x &lt; 5 &#233; &#x2013; &unknown; A&B; é&",
+                "x < 5 é – &unknown; A&B; é&",
+            ),
+            ("a <jats:sup>b</jats:sup>", "a $^{b}$"),
+        ] {
+            assert_eq!(strip_markup(text), plain);
+        }
+        let work = serde_json::json!({
+            "title": ["On\n   <b>Science</b> &amp; Art"],
+            "container-title": ["Science &amp; Technology"],
+            "author": [{"family": "O&apos;Neil", "given": "J."}],
+        });
+        let fields = parse_crossref_work(&work, "10.1/x").unwrap().fields;
+        assert_eq!(fields["title"], "On Science & Art");
+        assert_eq!(fields["journal"], "Science & Technology");
+        assert_eq!(fields["author"], "O'Neil, J.");
     }
 }
