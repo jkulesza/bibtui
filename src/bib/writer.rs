@@ -112,10 +112,44 @@ pub fn serialize_entry(
     sort_fields: bool,
     original: Option<&RawEntry>,
 ) -> String {
+    serialize_entry_with(entry, align, sort_fields, original, "\n")
+}
+
+/// The line break `text` uses throughout: `"\r\n"` if every one is, else `"\n"`.
+pub fn line_break_of(text: &[u8]) -> &'static str {
+    let breaks = text.iter().filter(|&&b| b == b'\n').count();
+    let crlf = text.windows(2).filter(|pair| pair == b"\r\n").count();
+    if breaks > 0 && breaks == crlf {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+/// Give the text between entries and the comments the line break `newline`.
+/// Entries are left alone: a line break may be part of a value.
+pub fn unify_line_breaks(raw: &mut RawBibFile, newline: &str) {
+    for item in &mut raw.items {
+        if let RawItem::Preamble(text) | RawItem::Comment { raw_text: text } = item {
+            if line_break_of(text.as_bytes()) != newline {
+                *text = text.replace("\r\n", "\n").replace('\n', newline);
+            }
+        }
+    }
+}
+
+/// [`serialize_entry`] with `newline` as the line break.
+pub fn serialize_entry_with(
+    entry: &Entry,
+    align: bool,
+    sort_fields: bool,
+    original: Option<&RawEntry>,
+    newline: &str,
+) -> String {
     let mut out = String::new();
 
     out.push_str(&format!(
-        "@{}{{{},\n",
+        "@{}{{{},{newline}",
         entry.entry_type.display_name(),
         entry.citation_key
     ));
@@ -177,10 +211,11 @@ pub fn serialize_entry(
         // text; changed or new fields get standard braced formatting.
         let formatted_value = raw_value_for_field(key, value, original).to_source_text();
 
-        out.push_str(&format!("  {}{} = {},\n", key, padding, formatted_value));
+        out.push_str(&format!("  {key}{padding} = {formatted_value},{newline}"));
     }
 
-    out.push_str("}\n");
+    out.push('}');
+    out.push_str(newline);
     out
 }
 

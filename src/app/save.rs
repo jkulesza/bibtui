@@ -423,6 +423,9 @@ impl App {
         }
         self.sync_dirty_entries();
         self.sort_entries_for_save();
+        if crate::bib::writer::line_break_of(baseline.as_deref().unwrap_or_default()) == "\r\n" {
+            crate::bib::writer::unify_line_breaks(&mut self.database.raw_file, "\r\n");
+        }
         crate::bib::writer::normalize_separators(&mut self.database.raw_file);
         let output = write_bib_file(&self.database.raw_file);
         // Two database copies per save: the pre-save snapshot (restored into
@@ -721,6 +724,8 @@ impl App {
 
     pub(super) fn sync_dirty_entries(&mut self) {
         let sort_fields = self.config.save.field_order == "alphabetical";
+        let newline =
+            crate::bib::writer::line_break_of(self.saved_contents.as_deref().unwrap_or_default());
         // When alphabetical ordering is enabled, re-serialize all entries (not just
         // dirty ones) so that existing entries also get their fields reordered.
         let keys_to_sync: Vec<String> = self
@@ -744,11 +749,12 @@ impl App {
                         RawItem::Entry(re) => Some(re),
                         _ => None,
                     };
-                    let serialized = serialize_entry(
+                    let serialized = serialize_entry_with(
                         entry,
                         self.config.save.align_fields,
                         sort_fields,
                         original,
+                        newline,
                     );
                     let merged_fields = merged_raw_fields(entry, original);
                     self.database.raw_file.items[entry.raw_index] = RawItem::Entry(RawEntry {
@@ -793,8 +799,13 @@ impl App {
         // @Comment blocks.
         for key in new_keys {
             if let Some(entry) = self.database.entries.get(&key) {
-                let serialized =
-                    serialize_entry(entry, self.config.save.align_fields, sort_fields, None);
+                let serialized = serialize_entry_with(
+                    entry,
+                    self.config.save.align_fields,
+                    sort_fields,
+                    None,
+                    newline,
+                );
                 let insert_pos = self
                     .database
                     .raw_file

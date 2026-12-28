@@ -32,6 +32,7 @@
 - **Fix: `:sort` no longer changes the default sort**: the next change of any setting stored the temporary sort as the default. `Esc` now returns to a default set during the session.
 - **Fix: citations show months such as `June/July`, `10 March` or `6`**: anything but a single month name was cited as `??.`.
 - **Fix: `:abbr` in citation key templates counts words such as `{MCNP}` and `(Annual)`**: they were left out. Keys using it may change when they are next regenerated.
+- **Fix: files with Windows line breaks keep them**: changed entries were written with Unix line breaks, which left the file mixed.
 
 ### 0.72.2
 

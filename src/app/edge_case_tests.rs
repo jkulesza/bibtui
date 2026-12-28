@@ -615,3 +615,26 @@ fn a_temporary_sort_stays_out_of_the_settings() {
     app.handle_action(Action::ResetSort);
     assert_eq!(app.sort.field, "author");
 }
+
+#[test]
+fn a_file_with_windows_line_breaks_keeps_them() {
+    let bib =
+        "@Misc{a,\n  title = {A},\n}\n\n@Misc{b,\n  title = {B\n    C},\n}\n".replace('\n', "\r\n");
+    let (mut app, _dir) = app_with(&bib, |c| c.save.entry_sort_order = "citation_key".into());
+    set_field(&mut app, "a", "title", "Changed");
+    app.handle_action(Action::MoveToTop);
+    app.handle_action(Action::DuplicateEntry);
+    app.pending_action = Some(PendingAction::AddGroup {
+        parent_path: vec![],
+    });
+    app.field_editor_state = Some(FieldEditorState::for_path("Group", "New"));
+    app.handle_action(Action::ConfirmEdit);
+    assert!(app.save(), "{:?}", app.status_message);
+    let text = on_disk(&app);
+    assert!(text.contains("Changed") && text.contains("StaticGroup:New"));
+    assert_eq!(
+        text.matches('\n').count(),
+        text.matches("\r\n").count(),
+        "{text:?}"
+    );
+}

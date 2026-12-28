@@ -15,7 +15,9 @@ use crate::bib::normalize::{
     trim_field_whitespace, unicode_to_latex,
 };
 use crate::bib::parser::{build_database, parse_bib_file};
-use crate::bib::writer::{merged_raw_fields, serialize_entry, write_bib_file};
+use crate::bib::writer::{
+    merged_raw_fields, serialize_entry, serialize_entry_with, write_bib_file,
+};
 use crate::config::schema::{Config, SortConfig};
 use crate::search::engine::SearchEngine;
 use crate::search::filter::filter_by_group;
